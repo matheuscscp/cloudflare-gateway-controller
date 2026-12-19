@@ -98,7 +98,7 @@ func (h *httpRouteObject) buildProxyRoutes(ctx context.Context, r client.Reader)
 		if denied || len(backends) == 0 {
 			continue
 		}
-		sp := buildSessionPersistence(rule.SessionPersistence)
+		sp := buildSessionPersistence(rule.SessionPersistence) //nolint:staticcheck // Inline sessionPersistence is deprecated in Gateway API v1.7 but still supported.
 		pathPrefix := pathFromMatches(rule.Matches)
 		for _, hostname := range h.route.Spec.Hostnames {
 			routes = append(routes, proxy.Route{
@@ -167,7 +167,7 @@ func (g *grpcRouteObject) buildProxyRoutes(ctx context.Context, r client.Reader)
 		if denied || len(backends) == 0 {
 			continue
 		}
-		sp := buildSessionPersistence(rule.SessionPersistence)
+		sp := buildSessionPersistence(rule.SessionPersistence) //nolint:staticcheck // Inline sessionPersistence is deprecated in Gateway API v1.7 but still supported.
 		for _, hostname := range g.route.Spec.Hostnames {
 			routes = append(routes, proxy.Route{
 				Hostname:           string(hostname),
@@ -265,11 +265,16 @@ func buildSessionPersistence(sp *gatewayv1.SessionPersistence) *proxy.SessionPer
 		spType = string(*sp.Type)
 	}
 	sessionName := "cgw-session"
-	if spType == "Header" {
+	switch spType {
+	case "Header":
 		sessionName = "X-Cgw-Session"
-	}
-	if sp.SessionName != nil {
-		sessionName = *sp.SessionName
+		if sp.Header != nil && sp.Header.Name != "" {
+			sessionName = string(sp.Header.Name)
+		}
+	default:
+		if sp.Cookie != nil && sp.Cookie.Name != nil {
+			sessionName = string(*sp.Cookie.Name)
+		}
 	}
 	result := &proxy.SessionPersistence{
 		Type:        spType,
@@ -278,8 +283,8 @@ func buildSessionPersistence(sp *gatewayv1.SessionPersistence) *proxy.SessionPer
 	if sp.AbsoluteTimeout != nil {
 		result.AbsoluteTimeout = string(*sp.AbsoluteTimeout)
 	}
-	if sp.CookieConfig != nil && sp.CookieConfig.LifetimeType != nil {
-		result.CookieLifetimeType = string(*sp.CookieConfig.LifetimeType)
+	if sp.Cookie != nil && sp.Cookie.LifetimeType != nil {
+		result.CookieLifetimeType = string(*sp.Cookie.LifetimeType)
 	} else {
 		result.CookieLifetimeType = "Session"
 	}

@@ -1969,6 +1969,8 @@ spec:
   rules:
   - sessionPersistence:
       type: Cookie
+      cookie:
+        lifetimeType: Session
     backendRefs:
     - name: sp-svc-a
       port: 80
