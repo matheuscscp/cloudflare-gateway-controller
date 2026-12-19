@@ -1613,6 +1613,7 @@ spec:
       port: 80
 EOF
 
+    wait_for_cname "$hostname" "$TEST_TRAFFIC_ZONE_NAME"
     wait_for_https "https://$hostname/"
 
     log "Running load test..."
@@ -1792,6 +1793,7 @@ spec:
       weight: 20
 EOF
 
+    wait_for_cname "$hostname" "$TEST_TRAFFIC_ZONE_NAME"
     wait_for_https "https://$hostname/"
 
     log "Running traffic splitting load test (200 requests)..."
@@ -1976,6 +1978,7 @@ spec:
       weight: 50
 EOF
 
+    wait_for_cname "$hostname" "$TEST_TRAFFIC_ZONE_NAME"
     wait_for_https "https://$hostname/"
 
     log "Running session persistence test (50 requests)..."
@@ -2472,6 +2475,7 @@ spec:
       port: 80
 EOF
 
+    wait_for_cname "$hostname" "$TEST_TRAFFIC_ZONE_NAME"
     wait_for_https "https://$hostname/"
 
     # Record tunnel ID and token before rotation.
@@ -2756,6 +2760,7 @@ spec:
       port: 9999
 EOF
 
+    wait_for_cname "$hostname" "$TEST_TRAFFIC_ZONE_NAME"
     wait_for_https "https://$hostname/"
 
     log "Running podcli check http..."

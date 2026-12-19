@@ -588,12 +588,10 @@ func buildTunnelTokenSecret(gw *gatewayv1.Gateway, tunnelToken string) *corev1.S
 	lbls := apiv1.GatewayResourceLabels(gw.Name)
 	maps.Copy(lbls, infrastructureLabels(gw.Spec.Infrastructure))
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        apiv1.GatewayResourceName(gw),
-			Namespace:   gw.Namespace,
-			Labels:      lbls,
-			Annotations: infrastructureAnnotations(gw.Spec.Infrastructure),
-		},
+		Name:        apiv1.GatewayResourceName(gw),
+		Namespace:   gw.Namespace,
+		Labels:      lbls,
+		Annotations: infrastructureAnnotations(gw.Spec.Infrastructure),
 		Data: map[string][]byte{
 			cloudflare.TunnelTokenSecretKey: []byte(tunnelToken),
 		},
@@ -886,15 +884,13 @@ func (r *GatewayReconciler) reconcileTunnelRBAC(ctx context.Context, gw *gateway
 
 	// ServiceAccount
 	saTyped := &corev1.ServiceAccount{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: corev1.SchemeGroupVersion.String(),
-			Kind:       apiv1.KindServiceAccount,
-		},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:            resourceName,
-			Namespace:       gw.Namespace,
-			Labels:          labels,
-			OwnerReferences: []metav1.OwnerReference{ownerRef},
+		APIVersion: corev1.SchemeGroupVersion.String(),
+		Kind:       apiv1.KindServiceAccount,
+		Name:       resourceName,
+		Namespace:  gw.Namespace,
+		Labels:     labels,
+		OwnerReferences: []metav1.OwnerReference{
+			ownerRef,
 		},
 	}
 	sa, err := toUnstructured(saTyped)
@@ -913,15 +909,13 @@ func (r *GatewayReconciler) reconcileTunnelRBAC(ctx context.Context, gw *gateway
 
 	// Role
 	roleTyped := &rbacv1.Role{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: rbacv1.SchemeGroupVersion.String(),
-			Kind:       apiv1.KindRole,
-		},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:            resourceName,
-			Namespace:       gw.Namespace,
-			Labels:          labels,
-			OwnerReferences: []metav1.OwnerReference{ownerRef},
+		APIVersion: rbacv1.SchemeGroupVersion.String(),
+		Kind:       apiv1.KindRole,
+		Name:       resourceName,
+		Namespace:  gw.Namespace,
+		Labels:     labels,
+		OwnerReferences: []metav1.OwnerReference{
+			ownerRef,
 		},
 		Rules: []rbacv1.PolicyRule{
 			{
@@ -948,15 +942,13 @@ func (r *GatewayReconciler) reconcileTunnelRBAC(ctx context.Context, gw *gateway
 
 	// RoleBinding
 	rbTyped := &rbacv1.RoleBinding{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: rbacv1.SchemeGroupVersion.String(),
-			Kind:       apiv1.KindRoleBinding,
-		},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:            resourceName,
-			Namespace:       gw.Namespace,
-			Labels:          labels,
-			OwnerReferences: []metav1.OwnerReference{ownerRef},
+		APIVersion: rbacv1.SchemeGroupVersion.String(),
+		Kind:       apiv1.KindRoleBinding,
+		Name:       resourceName,
+		Namespace:  gw.Namespace,
+		Labels:     labels,
+		OwnerReferences: []metav1.OwnerReference{
+			ownerRef,
 		},
 		RoleRef: rbacv1.RoleRef{
 			APIGroup: rbacv1.SchemeGroupVersion.Group,

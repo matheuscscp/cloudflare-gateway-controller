@@ -38,8 +38,7 @@ func IsTransient(err error) bool {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
-	var apiErr *cloudflare.Error
-	if errors.As(err, &apiErr) {
+	if _, ok := errors.AsType[*cloudflare.Error](err); ok {
 		return false
 	}
 	if errors.Is(err, io.ErrUnexpectedEOF) {
