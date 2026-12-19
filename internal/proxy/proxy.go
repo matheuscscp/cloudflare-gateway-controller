@@ -175,9 +175,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	proxy := &httputil.ReverseProxy{
-		Director: func(req *http.Request) {
-			req.URL.Scheme = backend.serviceURL.Scheme
-			req.URL.Host = backend.serviceURL.Host
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetXForwarded()
+			pr.Out.URL.Scheme = backend.serviceURL.Scheme
+			pr.Out.URL.Host = backend.serviceURL.Host
 		},
 		Transport: transportForRoute(route),
 		ErrorLog:  p.errorLog,

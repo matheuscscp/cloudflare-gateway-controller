@@ -182,12 +182,11 @@ type backendSpec struct {
 
 // parseBackendFlag parses "selector:weight" (e.g. "app=svc-a:80").
 func parseBackendFlag(s string) (backendSpec, error) {
-	idx := strings.LastIndex(s, ":")
-	if idx < 0 {
+	sel, weight, ok := strings.CutLast(s, ":")
+	if !ok {
 		return backendSpec{}, fmt.Errorf("invalid --backend %q: expected selector:weight", s)
 	}
-	sel := s[:idx]
-	w, err := strconv.Atoi(s[idx+1:])
+	w, err := strconv.Atoi(weight)
 	if err != nil {
 		return backendSpec{}, fmt.Errorf("invalid weight in --backend %q: %w", s, err)
 	}

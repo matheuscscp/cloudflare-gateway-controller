@@ -54,23 +54,19 @@ func (r *GatewayReconciler) reconcileVPAs(ctx context.Context, gw *gatewayv1.Gat
 		name := apiv1.GatewayReplicaName(gw, replicas[i].Name)
 
 		vpa := &vpav1.VerticalPodAutoscaler{
-			TypeMeta: metav1.TypeMeta{
-				APIVersion: "autoscaling.k8s.io/v1",
-				Kind:       apiv1.KindVerticalPodAutoscaler,
-			},
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      name,
-				Namespace: gw.Namespace,
-				Labels:    apiv1.GatewayResourceLabels(gw.Name, replicas[i].Name),
-				OwnerReferences: []metav1.OwnerReference{{
-					APIVersion:         gatewayv1.GroupVersion.String(),
-					Kind:               apiv1.KindGateway,
-					Name:               gw.Name,
-					UID:                gw.UID,
-					BlockOwnerDeletion: new(true),
-					Controller:         new(true),
-				}},
-			},
+			APIVersion: "autoscaling.k8s.io/v1",
+			Kind:       apiv1.KindVerticalPodAutoscaler,
+			Name:       name,
+			Namespace:  gw.Namespace,
+			Labels:     apiv1.GatewayResourceLabels(gw.Name, replicas[i].Name),
+			OwnerReferences: []metav1.OwnerReference{{
+				APIVersion:         gatewayv1.GroupVersion.String(),
+				Kind:               apiv1.KindGateway,
+				Name:               gw.Name,
+				UID:                gw.UID,
+				BlockOwnerDeletion: new(true),
+				Controller:         new(true),
+			}},
 			Spec: vpav1.VerticalPodAutoscalerSpec{
 				TargetRef: &autoscalingv1.CrossVersionObjectReference{
 					APIVersion: apiv1.APIVersionApps,

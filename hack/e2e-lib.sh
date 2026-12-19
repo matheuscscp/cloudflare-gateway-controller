@@ -184,6 +184,19 @@ route_config_has_hostname() {
 export -f route_config_has_hostname
 export TEST_NS
 
+# wait_for_cname waits until the authoritative nameserver for zone serves the
+# hostname. Querying the authoritative nameserver directly avoids poisoning the
+# local resolver cache with NXDOMAIN before the controller creates the record.
+wait_for_cname() {
+    local hostname="$1" zone="$2"
+    local ns
+    ns=$(dig +short NS "$zone" | head -n 1)
+    [ -n "$ns" ] || fail "nameserver not found for zone $zone"
+    retry 60 3 bash -c "dig +short '$hostname' '@$ns' | grep -q ." \
+        || fail "DNS record not found for $hostname"
+    pass "DNS record exists for $hostname"
+}
+
 # wait_for_https polls an HTTPS URL until it returns 2xx, printing the full
 # curl error (DNS failures, connection refused, SSL errors, HTTP status) on
 # every attempt so you can debug in real time instead of waiting for a timeout.

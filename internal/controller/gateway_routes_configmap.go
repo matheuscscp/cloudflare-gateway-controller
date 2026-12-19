@@ -9,7 +9,6 @@ import (
 	"maps"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -46,10 +45,8 @@ func (r *GatewayReconciler) reconcileRouteConfigMap(ctx context.Context, gw *gat
 
 	cmName := apiv1.GatewayResourceName(gw)
 	cm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      cmName,
-			Namespace: gw.Namespace,
-		},
+		Name:      cmName,
+		Namespace: gw.Namespace,
 	}
 	if err := controllerutil.SetControllerReference(gw, cm, r.Scheme()); err != nil {
 		return nil, nil, fmt.Errorf("setting owner reference on route configmap: %w", err)

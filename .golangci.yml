@@ -25,6 +25,10 @@ linters:
   settings:
     gocyclo:
       min-complexity: 35
+    modernize:
+      disable:
+        # Keep explicit embedded struct literals; flattening them adds noise.
+        - embedlit
     revive:
       rules:
         - name: comment-spacings

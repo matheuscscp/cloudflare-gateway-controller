@@ -1,6 +1,6 @@
 module github.com/matheuscscp/cloudflare-gateway-controller
 
-go 1.26.0
+go 1.27.0
 
 // Fork exposes internal packages needed to embed cloudflared in-process.
 // The upgrade-cloudflared workflow keeps this pin in sync with the fork's
