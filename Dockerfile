@@ -10,7 +10,7 @@ COPY api/ api/
 COPY internal/ internal/
 RUN CGO_ENABLED=0 GOFIPS140=inprocess go build -o /cfgwctl ./cmd/cfgwctl
 
-FROM gcr.io/distroless/static:nonroot@sha256:1c2c046bc09ed40fad370b599a0b1ae7987f55b01e247cf27a7c27cd97e5bbc7
+FROM gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=builder /cfgwctl /cfgwctl
 USER 65532:65532
 ENTRYPOINT ["/cfgwctl"]

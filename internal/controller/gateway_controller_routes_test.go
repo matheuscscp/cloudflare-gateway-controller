@@ -1807,7 +1807,7 @@ func TestGatewayReconciler_HTTPRouteSessionPersistence(t *testing.T) {
 					SessionPersistence: &gatewayv1.SessionPersistence{
 						Type:            &spType,
 						AbsoluteTimeout: &absoluteTimeout,
-						CookieConfig: &gatewayv1.CookieConfig{
+						Cookie: &gatewayv1.CookieConfig{
 							LifetimeType: &lifetimeType,
 						},
 					},

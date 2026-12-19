@@ -5,11 +5,9 @@ package proxy
 
 import (
 	"context"
-	"crypto/tls"
 	"fmt"
 	"log"
 	"math/rand/v2"
-	"net"
 	"net/http"
 	"net/http/httputil"
 	"strconv"
@@ -20,7 +18,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rs/zerolog"
-	"golang.org/x/net/http2"
 )
 
 const (
@@ -49,12 +46,11 @@ const (
 var noKeepAliveTransport = &http.Transport{DisableKeepAlives: true}
 
 // h2cTransport is a shared HTTP/2 cleartext transport for gRPC backends.
-var h2cTransport http.RoundTripper = &http2.Transport{
-	AllowHTTP: true,
-	DialTLSContext: func(ctx context.Context, network, addr string, _ *tls.Config) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, network, addr)
-	},
-}
+var h2cTransport = func() http.RoundTripper {
+	protocols := new(http.Protocols)
+	protocols.SetUnencryptedHTTP2(true)
+	return &http.Transport{Protocols: protocols}
+}()
 
 // Proxy is a reverse proxy that routes requests based on hostname and path
 // prefix matching. The routing table is swapped atomically when the ConfigMap
