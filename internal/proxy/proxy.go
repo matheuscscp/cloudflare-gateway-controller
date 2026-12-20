@@ -5,16 +5,20 @@ package proxy
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"log"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/fluxcd/pkg/spiffe"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rs/zerolog"
@@ -61,13 +65,43 @@ type Proxy struct {
 	// errorLog is used by httputil.ReverseProxy for proxy error messages.
 	// When nil, the default log package logger is used.
 	errorLog *log.Logger
+
+	// spiffeSource provides the X.509-SVID and trust bundles for SPIFFE mTLS
+	// to backends configured with SPIFFE IDs. It is nil when SPIFFE is not
+	// configured.
+	spiffeSource spiffe.TLSSource
+
+	spiffeTransportsMu sync.Mutex
+	spiffeTransports   map[spiffeTransportKey]*http.Transport
 }
 
-// NewProxy creates a Proxy with the given logger.
-func NewProxy(zlog *zerolog.Logger) *Proxy {
-	return &Proxy{
-		errorLog: log.New(zlog, "", 0),
+// Option configures a Proxy.
+type Option func(*Proxy)
+
+// WithSPIFFESource configures the SPIFFE Workload API source used to
+// authenticate to backends that require SPIFFE mTLS.
+func WithSPIFFESource(source spiffe.TLSSource) Option {
+	return func(p *Proxy) {
+		p.spiffeSource = source
 	}
+}
+
+// NewProxy creates a Proxy with the given logger and options.
+func NewProxy(zlog *zerolog.Logger, opts ...Option) *Proxy {
+	var errorLog *log.Logger
+	if zlog == nil {
+		errorLog = log.Default()
+	} else {
+		errorLog = log.New(zlog, "", 0)
+	}
+	p := &Proxy{
+		errorLog:         errorLog,
+		spiffeTransports: make(map[spiffeTransportKey]*http.Transport),
+	}
+	for _, opt := range opts {
+		opt(p)
+	}
+	return p
 }
 
 // StartHealthServer starts the health and Prometheus metrics server on addr.
@@ -104,6 +138,16 @@ func (p *Proxy) StartHealthServer(ctx context.Context, addr string, cloudflaredH
 // SetConfig atomically replaces the routing table.
 func (p *Proxy) SetConfig(cfg *Config) {
 	p.config.Store(cfg)
+
+	// Configuration may have changed backend SPIFFE IDs or protocols. Drop
+	// cached SPIFFE transports so stale TLS settings cannot be reused.
+	p.spiffeTransportsMu.Lock()
+	old := p.spiffeTransports
+	p.spiffeTransports = make(map[spiffeTransportKey]*http.Transport)
+	p.spiffeTransportsMu.Unlock()
+	for _, tr := range old {
+		tr.CloseIdleConnections()
+	}
 }
 
 // isGRPC reports whether the request is a gRPC request by checking if the
@@ -170,13 +214,19 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	rt, err := p.transportFor(route, backend)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetXForwarded()
 			pr.Out.URL.Scheme = backend.serviceURL.Scheme
 			pr.Out.URL.Host = backend.serviceURL.Host
 		},
-		Transport: transportForRoute(route),
+		Transport: rt,
 		ErrorLog:  p.errorLog,
 	}
 
@@ -206,7 +256,11 @@ func (p *Proxy) RoundTrip(r *http.Request) (*http.Response, error) {
 
 	r.URL.Scheme = backend.serviceURL.Scheme
 	r.URL.Host = backend.serviceURL.Host
-	resp, err := transportForRoute(route).RoundTrip(r)
+	rt, err := p.transportFor(route, backend)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := rt.RoundTrip(r)
 	if err != nil {
 		return nil, err
 	}
@@ -227,6 +281,76 @@ func transportForRoute(route *Route) http.RoundTripper {
 		return h2cTransport
 	}
 	return noKeepAliveTransport
+}
+
+type spiffeTransportKey struct {
+	protocol  string
+	spiffeIDs string
+}
+
+// transportFor returns the HTTP transport for a backend. Backends with an
+// expected SPIFFE ID use SPIFFE mTLS built from the Workload API source;
+// other backends use the plain transport for the route protocol.
+func (p *Proxy) transportFor(route *Route, backend *Backend) (http.RoundTripper, error) {
+	if len(backend.SPIFFEIDs) == 0 {
+		return transportForRoute(route), nil
+	}
+
+	key := spiffeTransportKey{
+		protocol:  route.Protocol,
+		spiffeIDs: strings.Join(backend.SPIFFEIDs, "\x00"),
+	}
+	p.spiffeTransportsMu.Lock()
+	defer p.spiffeTransportsMu.Unlock()
+	if tr, ok := p.spiffeTransports[key]; ok {
+		return tr, nil
+	}
+
+	if p.spiffeSource == nil {
+		return nil, fmt.Errorf("backend %s requires SPIFFE mTLS but SPIFFE Workload API is not configured", backend.Service)
+	}
+	tlsConfig, err := spiffe.BuildTLSConfig(p.spiffeSource, backend.SPIFFEIDs...)
+	if err != nil {
+		return nil, fmt.Errorf("building SPIFFE TLS config for backend %s: %w", backend.Service, err)
+	}
+	tr := newSPIFFETransport(tlsConfig, route.Protocol == ProtocolGRPC)
+	p.spiffeTransports[key] = tr
+	return tr, nil
+}
+
+// newSPIFFETransport creates an HTTP transport that performs SPIFFE mTLS.
+// Verification is done by tlsConfig's VerifyPeerCertificate callback, which
+// validates the peer certificate chain against the SPIFFE trust bundle and
+// authorizes the expected SPIFFE IDs. A custom DialTLSContext is used so the
+// TLS handshake does not receive the backend hostname as SNI; SPIFFE identity
+// replaces hostname verification.
+func newSPIFFETransport(tlsConfig *tls.Config, grpc bool) *http.Transport {
+	tlsConfig.ServerName = ""
+	protocols := new(http.Protocols)
+	if grpc {
+		protocols.SetHTTP2(true)
+	} else {
+		protocols.SetHTTP1(true)
+		tlsConfig.NextProtos = []string{"http/1.1"}
+	}
+
+	tr := &http.Transport{
+		TLSClientConfig:   tlsConfig,
+		Protocols:         protocols,
+		DisableKeepAlives: !grpc,
+	}
+	tr.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		cfg := tr.TLSClientConfig.Clone()
+		// SPIFFE authentication replaces hostname verification; do not send
+		// the backend hostname as SNI.
+		cfg.ServerName = ""
+		return tls.Client(conn, cfg), nil
+	}
+	return tr
 }
 
 // resolveSession attempts to find the backend for an existing session.

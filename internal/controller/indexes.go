@@ -26,8 +26,10 @@ const (
 	indexGatewayClassGatewayFinalizer       = ".gatewayClass.gatewayFinalizer"
 	indexHTTPRouteParentGateway             = ".httpRoute.parentGateway"
 	indexHTTPRouteBackendServiceNS          = ".httpRoute.backendServiceNamespace"
+	indexHTTPRouteBackendService            = ".httpRoute.backendService"
 	indexGRPCRouteParentGateway             = ".grpcRoute.parentGateway"
 	indexGRPCRouteBackendServiceNS          = ".grpcRoute.backendServiceNamespace"
+	indexGRPCRouteBackendService            = ".grpcRoute.backendService"
 )
 
 // SetupIndexes registers all shared cache indexes.
@@ -206,6 +208,42 @@ func setupHTTPRouteIndexes(ctx context.Context, mgr ctrl.Manager) {
 		}); err != nil {
 		panic(fmt.Sprintf("failed to setup index %s: %v", indexHTTPRouteBackendServiceNS, err))
 	}
+
+	// Index HTTPRoutes by the backend Service namespace/name they reference
+	// so BackendTLSPolicy events can be mapped to affected Gateways.
+	if err := mgr.GetCache().IndexField(ctx, &gatewayv1.HTTPRoute{}, indexHTTPRouteBackendService,
+		func(obj client.Object) []string {
+			route := obj.(*gatewayv1.HTTPRoute)
+			seen := make(map[string]struct{})
+			var keys []string
+			for _, rule := range route.Spec.Rules {
+				for _, ref := range rule.BackendRefs {
+					group := ""
+					if ref.Group != nil {
+						group = string(*ref.Group)
+					}
+					kind := apiv1.KindService
+					if ref.Kind != nil {
+						kind = string(*ref.Kind)
+					}
+					if (group != "" && group != apiv1.GroupCore) || kind != apiv1.KindService {
+						continue
+					}
+					ns := route.Namespace
+					if ref.Namespace != nil {
+						ns = string(*ref.Namespace)
+					}
+					key := ns + "/" + string(ref.Name)
+					if _, ok := seen[key]; !ok {
+						seen[key] = struct{}{}
+						keys = append(keys, key)
+					}
+				}
+			}
+			return keys
+		}); err != nil {
+		panic(fmt.Sprintf("failed to setup index %s: %v", indexHTTPRouteBackendService, err))
+	}
 }
 
 func setupGRPCRouteIndexes(ctx context.Context, mgr ctrl.Manager) {
@@ -273,5 +311,41 @@ func setupGRPCRouteIndexes(ctx context.Context, mgr ctrl.Manager) {
 			return keys
 		}); err != nil {
 		panic(fmt.Sprintf("failed to setup index %s: %v", indexGRPCRouteBackendServiceNS, err))
+	}
+
+	// Index GRPCRoutes by the backend Service namespace/name they reference
+	// so BackendTLSPolicy events can be mapped to affected Gateways.
+	if err := mgr.GetCache().IndexField(ctx, &gatewayv1.GRPCRoute{}, indexGRPCRouteBackendService,
+		func(obj client.Object) []string {
+			route := obj.(*gatewayv1.GRPCRoute)
+			seen := make(map[string]struct{})
+			var keys []string
+			for _, rule := range route.Spec.Rules {
+				for _, ref := range rule.BackendRefs {
+					group := ""
+					if ref.Group != nil {
+						group = string(*ref.Group)
+					}
+					kind := apiv1.KindService
+					if ref.Kind != nil {
+						kind = string(*ref.Kind)
+					}
+					if (group != "" && group != apiv1.GroupCore) || kind != apiv1.KindService {
+						continue
+					}
+					ns := route.Namespace
+					if ref.Namespace != nil {
+						ns = string(*ref.Namespace)
+					}
+					key := ns + "/" + string(ref.Name)
+					if _, ok := seen[key]; !ok {
+						seen[key] = struct{}{}
+						keys = append(keys, key)
+					}
+				}
+			}
+			return keys
+		}); err != nil {
+		panic(fmt.Sprintf("failed to setup index %s: %v", indexGRPCRouteBackendService, err))
 	}
 }

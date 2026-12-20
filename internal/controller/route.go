@@ -250,8 +250,16 @@ func resolveBackend(ctx context.Context, r client.Reader, routeKind, routeNamesp
 	if ref.Weight != nil {
 		weight = *ref.Weight
 	}
-	service := fmt.Sprintf("http://%s.%s.svc.cluster.local:%d", string(ref.Name), ns, port)
-	return &proxy.Backend{Service: service, Weight: weight}, "", nil
+	spiffeIDs, err := resolveBackendSPIFFEIDs(ctx, r, ns, string(ref.Name))
+	if err != nil {
+		return nil, "", err
+	}
+	scheme := "http"
+	if len(spiffeIDs) > 0 {
+		scheme = "https"
+	}
+	service := fmt.Sprintf("%s://%s.%s.svc.cluster.local:%d", scheme, string(ref.Name), ns, port)
+	return &proxy.Backend{Service: service, Weight: weight, SPIFFEIDs: spiffeIDs}, "", nil
 }
 
 // buildSessionPersistence converts a Gateway API SessionPersistence spec into

@@ -6,10 +6,12 @@ package controller
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/spiffe/go-spiffe/v2/workloadapi"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -113,8 +115,43 @@ func validateGateway(gw *gatewayv1.Gateway) *gatewayValidationError {
 	return nil
 }
 
+// csiDriverNameRegexp mirrors the CRD validation for
+// spec.tunnel.spiffe.workloadAPI.csiDriver.
+var csiDriverNameRegexp = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
+
 // validateParameters checks that the CloudflareGatewayParameters spec is valid.
 func validateParameters(params *apiv1.CloudflareGatewayParameters) *gatewayValidationError {
+	invalidParameters := func(msg string) *gatewayValidationError {
+		return &gatewayValidationError{
+			err: reconcile.TerminalError(fmt.Errorf("%s", msg)),
+			cond: metav1.Condition{
+				Type:    string(gatewayv1.GatewayConditionAccepted),
+				Status:  metav1.ConditionFalse,
+				Reason:  string(gatewayv1.GatewayReasonInvalidParameters),
+				Message: msg,
+			},
+		}
+	}
+
+	if params != nil && params.Spec.Tunnel != nil && params.Spec.Tunnel.SPIFFE != nil {
+		w := params.Spec.Tunnel.SPIFFE.WorkloadAPI
+		if w.Endpoint == "" || len(w.Endpoint) > 1024 {
+			return invalidParameters("tunnel.spiffe.workloadAPI.endpoint must be between 1 and 1024 characters")
+		}
+		if err := workloadapi.ValidateAddress(w.Endpoint); err != nil {
+			return invalidParameters(fmt.Sprintf("invalid tunnel.spiffe.workloadAPI.endpoint %q: %v", w.Endpoint, err))
+		}
+		if w.CSIDriver != "" {
+			if len(w.CSIDriver) > 253 || !csiDriverNameRegexp.MatchString(w.CSIDriver) {
+				return invalidParameters(fmt.Sprintf("invalid tunnel.spiffe.workloadAPI.csiDriver %q", w.CSIDriver))
+			}
+			if !strings.HasPrefix(w.Endpoint, "unix:///spiffe-workload-api/") ||
+				slices.Contains(strings.Split(w.Endpoint, "/"), "..") {
+				return invalidParameters("tunnel.spiffe.workloadAPI.endpoint must be a unix socket under /spiffe-workload-api/ without '..' path segments when csiDriver is set")
+			}
+		}
+	}
+
 	if params != nil && params.Spec.DNS != nil && len(params.Spec.DNS.Zones) > 0 {
 		// Reject duplicate zone names.
 		seen := make(map[string]struct{}, len(params.Spec.DNS.Zones))

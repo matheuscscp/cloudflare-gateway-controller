@@ -330,3 +330,40 @@ The autoscaling fields are:
 The VPA CRD must be installed in the cluster for autoscaling to work. If the
 CRD is not installed, VPA creation will fail and the error will be reported in
 the Gateway status.
+
+##### SPIFFE Workload API
+
+The `.spec.tunnel.spiffe.workloadAPI` field configures tunnel pods with access
+to a SPIFFE Workload API. Tunnel pods use the Workload API to fetch their own
+X.509-SVID and trust bundles for SPIFFE mTLS connections to backends. The
+management controller pod does not request an SVID, and no ConfigMap or Secret
+is used to distribute certificate material.
+
+```yaml
+spec:
+  tunnel:
+    spiffe:
+      workloadAPI:
+        endpoint: unix:///spiffe-workload-api/spire-agent.sock
+        csiDriver: csi.spiffe.io
+```
+
+The Workload API fields are:
+
+- `endpoint` (required): SPIFFE Workload API endpoint. Exported to tunnel pods
+  as the `SPIFFE_ENDPOINT_SOCKET` environment variable. Supports Unix socket
+  URIs (for example `unix:///spiffe-workload-api/spire-agent.sock`) and TCP
+  endpoint URIs (for example `tcp://127.0.0.1:8081`).
+- `csiDriver` (optional): Name of a CSI driver that provides the SPIFFE
+  Workload API socket. When set, the controller attaches a read-only CSI volume
+  using this driver and mounts it at `/spiffe-workload-api` in the tunnel pods.
+  In this case `endpoint` must be a Unix socket under
+  `/spiffe-workload-api/` and must not contain `..` path segments.
+
+When `csiDriver` is not set, the endpoint must be made available to tunnel pods
+another way, for example via `spec.tunnel.patches`.
+
+The Workload API source is read on every TLS handshake, so SVID and trust
+bundle rotations are picked up automatically. See
+[BackendTLSPolicy](BackendTLSPolicy.md) for configuring the expected SPIFFE
+identity of backend Services.

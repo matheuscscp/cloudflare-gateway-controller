@@ -80,6 +80,10 @@ func (r *GatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			handler.EnqueueRequestsFromMapFunc(r.mapReferenceGrantToGateway),
 			builder.WithPredicates(predicates.Debug(apiv1.KindReferenceGrant,
 				predicate.GenerationChangedPredicate{}))).
+		Watches(&gatewayv1.BackendTLSPolicy{},
+			handler.EnqueueRequestsFromMapFunc(r.mapBackendTLSPolicyToGateway),
+			builder.WithPredicates(predicates.Debug(apiv1.KindBackendTLSPolicy,
+				predicate.GenerationChangedPredicate{}))).
 		Watches(&corev1.Namespace{},
 			handler.EnqueueRequestsFromMapFunc(r.mapNamespaceToGateway),
 			builder.WithPredicates(predicates.Debug(apiv1.KindNamespace,
@@ -200,6 +204,86 @@ func (r *GatewayReconciler) mapGatewayClassToGateway(ctx context.Context, obj cl
 		requests = append(requests, reconcile.Request{
 			NamespacedName: client.ObjectKeyFromObject(&gw),
 		})
+	}
+	return requests
+}
+
+// mapBackendTLSPolicyToGateway maps a BackendTLSPolicy event to reconcile
+// requests for Gateways whose routes reference a Service targeted by the
+// policy.
+func (r *GatewayReconciler) mapBackendTLSPolicyToGateway(ctx context.Context, obj client.Object) []reconcile.Request {
+	policy, ok := obj.(*gatewayv1.BackendTLSPolicy)
+	if !ok {
+		return nil
+	}
+
+	seen := make(map[types.NamespacedName]struct{})
+	var requests []reconcile.Request
+	addParents := func(refs []gatewayv1.ParentReference, statuses []gatewayv1.RouteParentStatus, defaultNS string) {
+		for _, ref := range refs {
+			if ref.Group != nil && *ref.Group != gatewayv1.Group(gatewayv1.GroupName) {
+				continue
+			}
+			if ref.Kind != nil && *ref.Kind != gatewayv1.Kind(apiv1.KindGateway) {
+				continue
+			}
+			ns := defaultNS
+			if ref.Namespace != nil {
+				ns = string(*ref.Namespace)
+			}
+			key := types.NamespacedName{Namespace: ns, Name: string(ref.Name)}
+			if _, ok := seen[key]; !ok {
+				seen[key] = struct{}{}
+				requests = append(requests, reconcile.Request{NamespacedName: key})
+			}
+		}
+		for _, s := range statuses {
+			if s.ControllerName != apiv1.ControllerName || s.ParentRef.Namespace == nil {
+				continue
+			}
+			key := types.NamespacedName{
+				Namespace: string(*s.ParentRef.Namespace),
+				Name:      string(s.ParentRef.Name),
+			}
+			if _, ok := seen[key]; !ok {
+				seen[key] = struct{}{}
+				requests = append(requests, reconcile.Request{NamespacedName: key})
+			}
+		}
+	}
+
+	for _, ref := range policy.Spec.TargetRefs {
+		group := string(ref.Group)
+		if (group != "" && group != apiv1.GroupCore) || string(ref.Kind) != apiv1.KindService {
+			continue
+		}
+		indexKey := policy.Namespace + "/" + string(ref.Name)
+
+		var httpRoutes gatewayv1.HTTPRouteList
+		if err := r.List(ctx, &httpRoutes, client.MatchingFields{
+			indexHTTPRouteBackendService: indexKey,
+		}); err != nil {
+			log.FromContext(ctx).Error(err, "failed to list HTTPRoutes for BackendTLSPolicy",
+				"service", indexKey)
+		} else {
+			for i := range httpRoutes.Items {
+				route := &httpRoutes.Items[i]
+				addParents(route.Spec.ParentRefs, route.Status.Parents, route.Namespace)
+			}
+		}
+
+		var grpcRoutes gatewayv1.GRPCRouteList
+		if err := r.List(ctx, &grpcRoutes, client.MatchingFields{
+			indexGRPCRouteBackendService: indexKey,
+		}); err != nil {
+			log.FromContext(ctx).Error(err, "failed to list GRPCRoutes for BackendTLSPolicy",
+				"service", indexKey)
+		} else {
+			for i := range grpcRoutes.Items {
+				route := &grpcRoutes.Items[i]
+				addParents(route.Spec.ParentRefs, route.Status.Parents, route.Namespace)
+			}
+		}
 	}
 	return requests
 }

@@ -197,6 +197,22 @@ wait_for_cname() {
     pass "DNS record exists for $hostname"
 }
 
+# wait_for_spiffeid waits until a ClusterSPIFFEID selects at least one pod.
+wait_for_spiffeid() {
+    local name="$1"
+    local selected
+    for _ in $(seq 1 60); do
+        selected=$(kubectl get clusterspiffeid "$name" \
+            -o jsonpath='{.status.stats.podsSelected}' 2>/dev/null || true)
+        if [ "${selected:-0}" -gt 0 ]; then
+            pass "ClusterSPIFFEID $name selected ${selected} pod(s)"
+            return 0
+        fi
+        sleep 2
+    done
+    fail "ClusterSPIFFEID $name did not select any pods"
+}
+
 # wait_for_https polls an HTTPS URL until it returns 2xx, printing the full
 # curl error (DNS failures, connection refused, SSL errors, HTTP status) on
 # every attempt so you can debug in real time instead of waiting for a timeout.

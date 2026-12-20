@@ -36,6 +36,7 @@ const (
 	KindGateway                     = "Gateway"
 	KindHTTPRoute                   = "HTTPRoute"
 	KindGRPCRoute                   = "GRPCRoute"
+	KindBackendTLSPolicy            = "BackendTLSPolicy"
 	KindReferenceGrant              = "ReferenceGrant"
 	KindNamespace                   = "Namespace"
 	KindSecret                      = "Secret"
@@ -115,6 +116,14 @@ const (
 
 	// LabelAppComponentTunnel is the app.kubernetes.io/component value for tunnel RBAC resources.
 	LabelAppComponentTunnel = "tunnel"
+)
+
+// Well-known CA certificate source values.
+const (
+	// WellKnownCACertificatesSPIFFE indicates that the backend's trust
+	// bundle and client X.509-SVID are obtained from the SPIFFE Workload
+	// API configured on the Gateway's CloudflareGatewayParameters.
+	WellKnownCACertificatesSPIFFE gatewayv1.WellKnownCACertificatesType = "cloudflare-gateway-controller.io/spiffe"
 )
 
 // Annotation values.

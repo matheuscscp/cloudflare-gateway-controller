@@ -162,6 +162,12 @@ type TunnelConfig struct {
 	// +optional
 	Autoscaling *AutoscalingConfig `json:"autoscaling,omitempty"`
 
+	// SPIFFE configures SPIFFE Workload API integration for tunnel pods.
+	// When set, tunnel pods get access to the Workload API and can use
+	// SPIFFE mTLS when connecting to backends with an explicit SPIFFE ID.
+	// +optional
+	SPIFFE *SPIFFEConfig `json:"spiffe,omitempty"`
+
 	// Patches are RFC 6902 JSON Patch operations applied to the
 	// tunnel Deployment. Patches run after the controller builds the
 	// base Deployment but before replica placement fields (affinity,
@@ -257,6 +263,40 @@ type ReplicaConfig struct {
 	// Affinity is a full Kubernetes affinity spec for pod placement.
 	// +optional
 	Affinity *corev1.Affinity `json:"affinity,omitempty"`
+}
+
+// SPIFFEConfig configures SPIFFE Workload API integration for tunnel pods.
+type SPIFFEConfig struct {
+	// WorkloadAPI configures access to the SPIFFE Workload API.
+	WorkloadAPI SPIFFEWorkloadAPIConfig `json:"workloadAPI"`
+}
+
+// SPIFFEWorkloadAPIConfig configures access to the SPIFFE Workload API.
+//
+// The endpoint is exported to tunnel pods as the SPIFFE_ENDPOINT_SOCKET
+// environment variable. When csiDriver is set, the controller attaches a
+// read-only CSI volume using that driver and mounts it at
+// /spiffe-workload-api. In this case the endpoint must be a Unix socket
+// under /spiffe-workload-api/ and must not contain ".." path segments.
+//
+// +kubebuilder:validation:XValidation:rule="!has(self.csiDriver) || (self.endpoint.startsWith('unix:///spiffe-workload-api/') && !self.endpoint.matches('(^|/)[.][.](/|$)'))",message="endpoint must be a unix socket under /spiffe-workload-api/ without '..' path segments when csiDriver is set"
+type SPIFFEWorkloadAPIConfig struct {
+	// Endpoint is the SPIFFE Workload API endpoint.
+	// It may be a Unix socket URI (e.g. unix:///spiffe-workload-api/spire-agent.sock)
+	// or a TCP endpoint URI (e.g. tcp://127.0.0.1:8081).
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=1024
+	Endpoint string `json:"endpoint"`
+
+	// CSIDriver is the name of the CSI driver that provides the SPIFFE
+	// Workload API socket. When set, the controller mounts a read-only
+	// CSI volume using this driver at /spiffe-workload-api.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`
+	CSIDriver string `json:"csiDriver,omitempty"`
 }
 
 // DefaultMinReadySeconds is the default MinReadySeconds for tunnel Deployments.

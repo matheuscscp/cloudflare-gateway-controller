@@ -521,7 +521,7 @@ in progress and watches it to completion.
 ## test_podinfo
 
 Installs [podinfo](https://github.com/stefanprodan/podinfo) via Helm (latest
-`>=6.0.0, <7.0.0`) with an HTTPRoute, applies a separate GRPCRoute for the gRPC
+`>=7.0.0, <8.0.0`) with an HTTPRoute, applies a separate GRPCRoute for the gRPC
 port, and runs all five `podcli check` subcommands through the Cloudflare tunnel.
 
 **Resources created:**
@@ -546,3 +546,57 @@ port, and runs all five `podcli check` subcommands through the Cloudflare tunnel
 8. Run `podcli check tcp` against `<hostname>:443`.
 9. Run `podcli check ws` against `wss://<hostname>/ws/echo`.
 10. Delete `GRPCRoute`, uninstall podinfo Helm release, delete `Gateway`.
+
+## test_spiffe_mtls
+
+Installs [SPIRE](https://spiffe.io) with the SPIFFE CSI driver and
+[SPIRE Controller Manager](https://github.com/spiffe/spire-controller-manager),
+then installs [podinfo](https://github.com/stefanprodan/podinfo) (latest
+`>=7.0.0, <8.0.0`) with SPIFFE mTLS enabled on its HTTPS and gRPC ports. A
+Cloudflare Gateway with `spec.tunnel.spiffe.workloadAPI` configured connects to
+podinfo over SPIFFE mTLS through a `BackendTLSPolicy`.
+
+**Resources created:**
+- SPIRE CRDs and SPIRE Helm releases (`spire-crds`, `spire`) with the SPIFFE CSI
+  driver and controller manager
+- `ClusterSPIFFEID` resources for the tunnel and podinfo pods
+- `CloudflareGatewayParameters` with `spec.tunnel.spiffe.workloadAPI` and
+  `csiDriver: csi.spiffe.io`
+- `Gateway` referencing the parameters
+- podinfo Helm release with a SPIFFE-enabled service account, HTTPS port 9899,
+  gRPC TLS port 9999, and the tunnel SPIFFE ID as an authorized client
+- `BackendTLSPolicy` targeting the podinfo Service with the expected podinfo
+  SPIFFE ID
+- `HTTPRoute` (port 9899) and `GRPCRoute` (port 9999) sharing one hostname
+
+**Cloudflare resources:** 1 tunnel, 1 DNS CNAME record.
+
+**Pass criteria:**
+- Gateway becomes Programmed and Ready.
+- `ClusterSPIFFEID` selects the tunnel and podinfo pods.
+- podinfo accepts the tunnel's SPIFFE mTLS connection and reports the tunnel's
+  SPIFFE ID in `X-Spiffe-Id` in `/api/pod`.
+- `podcli check http` and `podcli check grpc` succeed through the Cloudflare
+  tunnel.
+
+**Steps:**
+
+1. Install `spire-crds` and `spire` with the SPIFFE CSI driver and controller
+   manager; wait for SPIRE pods.
+2. Apply `ClusterSPIFFEID` resources selecting the tunnel and podinfo pods.
+3. Create `CloudflareGatewayParameters` with Workload API endpoint
+   `unix:///spiffe-workload-api/spire-agent.sock` and `csiDriver:
+   csi.spiffe.io`, and a `Gateway`; wait for Programmed and Ready.
+4. Install podinfo with `serviceAccount.enabled`, `tls.enabled`,
+   `spiffe.enabled`, `service.grpcTLS`, and the tunnel SPIFFE ID in
+   `spiffe.authorizedIDs`; wait for podinfo readiness.
+5. Create `BackendTLSPolicy` with
+   `wellKnownCACertificates: cloudflare-gateway-controller.io/spiffe` and the
+   podinfo SPIFFE ID in a URI `subjectAltName`, plus `HTTPRoute` and
+   `GRPCRoute` backends targeting podinfo.
+6. Wait for DNS CNAME and HTTPS reachability.
+7. Fetch `/api/pod` through the tunnel and assert `X-Spiffe-Id` equals the tunnel
+   pod's SPIFFE ID.
+8. Run `podcli check http` and `podcli check grpc` through the tunnel.
+9. Delete routes, policy, podinfo release, Gateway, parameters, ClusterSPIFFEIDs,
+   and uninstall SPIRE.

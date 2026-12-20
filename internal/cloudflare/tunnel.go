@@ -37,8 +37,22 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// TunnelTokenSecretKey is the key used to store the tunnel token in the Secret.
-const TunnelTokenSecretKey = "TUNNEL_TOKEN"
+const (
+	// TunnelTokenSecretKey is the key used to store the tunnel token in the Secret.
+	TunnelTokenSecretKey = "TUNNEL_TOKEN"
+
+	// SPIFFEEndpointSocketEnv is the environment variable used by go-spiffe
+	// to locate the SPIFFE Workload API endpoint.
+	SPIFFEEndpointSocketEnv = "SPIFFE_ENDPOINT_SOCKET"
+
+	// SPIFFEWorkloadAPIVolumeName is the name of the CSI volume that provides
+	// the SPIFFE Workload API socket to tunnel pods.
+	SPIFFEWorkloadAPIVolumeName = "spiffe-workload-api"
+
+	// SPIFFEWorkloadAPIMountPath is the path where the CSI volume is mounted
+	// in tunnel pods.
+	SPIFFEWorkloadAPIMountPath = "/spiffe-workload-api"
+)
 
 // originProxy implements connection.OriginProxy by dispatching HTTP
 // requests directly to an in-process http.Handler. WebSocket upgrades
