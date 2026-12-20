@@ -64,6 +64,9 @@ The following fields are not supported and must not be set:
 - Cross-namespace `backendRefs` must be allowed by a `ReferenceGrant`.
   Without one, the GRPCRoute is accepted but the condition
   `ResolvedRefs=False/RefNotPermitted` is set.
+- A [BackendTLSPolicy](BackendTLSPolicy.md) targeting a backend Service
+  switches connections to that backend to TLS with SPIFFE mTLS and the
+  policy's expected SPIFFE IDs (gRPC uses HTTP/2 over TLS).
 
 ### Session persistence
 

@@ -764,8 +764,12 @@ func (r *GatewayReconciler) buildTunnelDeploymentApply(gw *gatewayv1.Gateway, pa
 	maps.Copy(deployLabels, infraLabels)
 
 	var tunnelResources *corev1.ResourceRequirements
+	var spiffeWorkloadAPI *apiv1.SPIFFEWorkloadAPIConfig
 	if params != nil && params.Spec.Tunnel != nil {
 		tunnelResources = params.Spec.Tunnel.Resources
+		if params.Spec.Tunnel.SPIFFE != nil {
+			spiffeWorkloadAPI = &params.Spec.Tunnel.SPIFFE.WorkloadAPI
+		}
 	}
 
 	const portName = "http"
@@ -774,20 +778,26 @@ func (r *GatewayReconciler) buildTunnelDeploymentApply(gw *gatewayv1.Gateway, pa
 		"--" + proxy.FlagNamespace, gw.Namespace,
 		"--" + proxy.FlagConfigMapName, apiv1.GatewayResourceName(gw),
 	}
+	env := []*accorev1.EnvVarApplyConfiguration{
+		accorev1.EnvVar().
+			WithName(cloudflare.TunnelTokenSecretKey).
+			WithValueFrom(accorev1.EnvVarSource().
+				WithSecretKeyRef(accorev1.SecretKeySelector().
+					WithName(apiv1.GatewayResourceName(gw)).
+					WithKey(cloudflare.TunnelTokenSecretKey),
+				),
+			),
+	}
+	if spiffeWorkloadAPI != nil {
+		env = append(env, accorev1.EnvVar().
+			WithName(cloudflare.SPIFFEEndpointSocketEnv).
+			WithValue(spiffeWorkloadAPI.Endpoint))
+	}
 	tunnelContainer := accorev1.Container().
 		WithName("tunnel").
 		WithImage(r.TunnelImage).
 		WithArgs(tunnelArgs...).
-		WithEnv(
-			accorev1.EnvVar().
-				WithName(cloudflare.TunnelTokenSecretKey).
-				WithValueFrom(accorev1.EnvVarSource().
-					WithSecretKeyRef(accorev1.SecretKeySelector().
-						WithName(apiv1.GatewayResourceName(gw)).
-						WithKey(cloudflare.TunnelTokenSecretKey),
-					),
-				),
-		).
+		WithEnv(env...).
 		WithPorts(accorev1.ContainerPort().
 			WithName(portName).
 			WithContainerPort(8080).
@@ -814,6 +824,23 @@ func (r *GatewayReconciler) buildTunnelDeploymentApply(gw *gatewayv1.Gateway, pa
 				WithPort(intstr.FromString(portName)),
 			),
 		)
+	if spiffeWorkloadAPI != nil && spiffeWorkloadAPI.CSIDriver != "" {
+		tunnelContainer.WithVolumeMounts(accorev1.VolumeMount().
+			WithName(cloudflare.SPIFFEWorkloadAPIVolumeName).
+			WithMountPath(cloudflare.SPIFFEWorkloadAPIMountPath).
+			WithReadOnly(true))
+	}
+
+	podSpec := accorev1.PodSpec().
+		WithServiceAccountName(apiv1.GatewayResourceName(gw)).
+		WithContainers(tunnelContainer)
+	if spiffeWorkloadAPI != nil && spiffeWorkloadAPI.CSIDriver != "" {
+		podSpec.WithVolumes(accorev1.Volume().
+			WithName(cloudflare.SPIFFEWorkloadAPIVolumeName).
+			WithCSI(accorev1.CSIVolumeSource().
+				WithDriver(spiffeWorkloadAPI.CSIDriver).
+				WithReadOnly(true)))
+	}
 
 	deploy := acappsv1.Deployment(deploymentName, gw.Namespace).
 		WithLabels(deployLabels).
@@ -843,10 +870,7 @@ func (r *GatewayReconciler) buildTunnelDeploymentApply(gw *gatewayv1.Gateway, pa
 			WithTemplate(accorev1.PodTemplateSpec().
 				WithLabels(templateLabels).
 				WithAnnotations(templateAnnotations).
-				WithSpec(accorev1.PodSpec().
-					WithServiceAccountName(apiv1.GatewayResourceName(gw)).
-					WithContainers(tunnelContainer),
-				),
+				WithSpec(podSpec),
 			),
 		)
 

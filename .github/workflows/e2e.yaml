@@ -127,6 +127,7 @@ jobs:
           - test_rotate_gateway_token
           - test_watch_gateway_token
           - test_podinfo
+          - test_spiffe_mtls
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -145,7 +146,7 @@ jobs:
           docker rm "$container"
 
       - name: Install podcli
-        if: matrix.test == 'test_podinfo'
+        if: matrix.test == 'test_podinfo' || matrix.test == 'test_spiffe_mtls'
         run: GOBIN=$(pwd)/bin go install github.com/stefanprodan/podinfo/cmd/podcli@master
 
       - name: Write credentials

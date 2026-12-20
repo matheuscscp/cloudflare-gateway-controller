@@ -14,6 +14,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	"sigs.k8s.io/yaml"
 
@@ -30,12 +31,23 @@ func routeConfigMapLabels(gw *gatewayv1.Gateway) map[string]string {
 
 // reconcileRouteConfigMap builds the route Config from valid routes and
 // creates/updates the ConfigMap. Returns denied refs, change messages, and error.
-func (r *GatewayReconciler) reconcileRouteConfigMap(ctx context.Context, gw *gatewayv1.Gateway, routes []routeObject) (map[types.NamespacedName][]string, []string, error) {
+func (r *GatewayReconciler) reconcileRouteConfigMap(ctx context.Context, gw *gatewayv1.Gateway, params *apiv1.CloudflareGatewayParameters, routes []routeObject) (map[types.NamespacedName][]string, []string, error) {
 	l := log.FromContext(ctx)
 
 	cfg, routesWithDeniedRefs, err := buildRouteConfig(ctx, r.Client, routes)
 	if err != nil {
 		return nil, nil, err
+	}
+	if !spiffeWorkloadAPIConfigured(params) {
+		for _, route := range cfg.Routes {
+			for _, backend := range route.Backends {
+				if len(backend.SPIFFEIDs) > 0 {
+					return nil, nil, reconcile.TerminalError(fmt.Errorf(
+						"route %s uses a BackendTLSPolicy requiring SPIFFE mTLS for backend %s, but CloudflareGatewayParameters does not configure spec.tunnel.spiffe.workloadAPI",
+						route.Owner, backend.Service))
+				}
+			}
+		}
 	}
 
 	data, err := yaml.Marshal(cfg)
@@ -69,6 +81,13 @@ func (r *GatewayReconciler) reconcileRouteConfigMap(ctx context.Context, gw *gat
 	}
 	l.V(1).Info("Reconciled route ConfigMap", "configmap", cmName, "result", result)
 	return routesWithDeniedRefs, changes, nil
+}
+
+// spiffeWorkloadAPIConfigured reports whether the parameters configure a
+// SPIFFE Workload API endpoint for tunnel pods.
+func spiffeWorkloadAPIConfigured(params *apiv1.CloudflareGatewayParameters) bool {
+	return params != nil && params.Spec.Tunnel != nil && params.Spec.Tunnel.SPIFFE != nil &&
+		params.Spec.Tunnel.SPIFFE.WorkloadAPI.Endpoint != ""
 }
 
 // buildRouteConfig converts valid routes into route config entries.

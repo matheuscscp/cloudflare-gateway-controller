@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/url"
 	"time"
+
+	cryptov1 "github.com/fluxcd/pkg/apis/crypto/v1"
 )
 
 // Config is the top-level proxy configuration, serialized as YAML
@@ -33,6 +35,16 @@ func (c *Config) Parse() error {
 					i, c.Routes[i].Hostname, j, b.Service, err)
 			}
 			b.serviceURL = u
+			for _, id := range b.SPIFFEIDs {
+				if _, err := cryptov1.ParseSPIFFEID(id); err != nil {
+					return fmt.Errorf("route %d (%s) backend %d: invalid SPIFFE peer %q: %w",
+						i, c.Routes[i].Hostname, j, id, err)
+				}
+			}
+			if len(b.SPIFFEIDs) > 0 && u.Scheme != "https" {
+				return fmt.Errorf("route %d (%s) backend %d: SPIFFE mTLS requires an https service URL, got %q",
+					i, c.Routes[i].Hostname, j, b.Service)
+			}
 			h := sha256.Sum256([]byte(b.Service))
 			b.id = hex.EncodeToString(h[:])[:16]
 			totalWeight += b.Weight
@@ -82,8 +94,9 @@ type SessionPersistence struct {
 
 // Backend maps a service URL and weight for weighted traffic splitting.
 type Backend struct {
-	Service string `json:"service"` // e.g. "http://my-svc.ns.svc.cluster.local:8080"
-	Weight  int32  `json:"weight"`  // default 1, range 0–1,000,000
+	Service   string   `json:"service"`             // e.g. "http://my-svc.ns.svc.cluster.local:8080"
+	Weight    int32    `json:"weight"`              // default 1, range 0–1,000,000
+	SPIFFEIDs []string `json:"spiffeIDs,omitempty"` // expected SPIFFE IDs for mTLS
 
 	serviceURL *url.URL // pre-parsed Service URL, populated by Config.Parse
 	id         string   // hex(sha256(Service))[:16], populated by Config.Parse

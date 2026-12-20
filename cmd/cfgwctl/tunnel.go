@@ -11,6 +11,7 @@ import (
 
 	"github.com/rs/zerolog"
 	"github.com/spf13/cobra"
+	"github.com/spiffe/go-spiffe/v2/workloadapi"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -47,7 +48,20 @@ func runTunnel(namespace, configMapName string) error {
 	// Single JSON logger for the entire tunnel process.
 	zlog := zerolog.New(os.Stdout).With().Timestamp().Logger()
 
-	p := proxy.NewProxy(&zlog)
+	// Initialize SPIFFE Workload API source when configured. The Workload API
+	// supplies both the tunnel pod's X.509-SVID and trust bundles and keeps
+	// them rotated automatically.
+	var proxyOpts []proxy.Option
+	if os.Getenv(cfclient.SPIFFEEndpointSocketEnv) != "" {
+		spiffeSource, err := workloadapi.NewX509Source(ctx)
+		if err != nil {
+			return fmt.Errorf("creating SPIFFE Workload API source: %w", err)
+		}
+		defer func() { _ = spiffeSource.Close() }()
+		proxyOpts = append(proxyOpts, proxy.WithSPIFFESource(spiffeSource))
+	}
+
+	p := proxy.NewProxy(&zlog, proxyOpts...)
 
 	// Initialize Kubernetes client.
 	cfg, err := rest.InClusterConfig()

@@ -15,11 +15,13 @@ annotations, and conditions.
   Kubernetes resources. Supports reconciliation control, on-demand
   reconciliation, and on-demand token rotation via annotations.
 - [HTTPRoute](HTTPRoute.md) — Routes HTTP traffic to backend Services by hostname
-  and path. Supports traffic splitting, session persistence, and DNS CNAME
-  management.
+  and path. Supports traffic splitting, session persistence, DNS CNAME
+  management, and SPIFFE mTLS via BackendTLSPolicy.
 - [GRPCRoute](GRPCRoute.md) — Routes gRPC traffic to backend Services by
-  hostname. Supports traffic splitting, session persistence, and DNS CNAME
-  management.
+  hostname. Supports traffic splitting, session persistence, DNS CNAME
+  management, and SPIFFE mTLS via BackendTLSPolicy.
+- [BackendTLSPolicy](BackendTLSPolicy.md) — Configures SPIFFE mTLS with an
+  explicit expected backend SPIFFE ID for a backend Service.
 
 ## Custom resources
 

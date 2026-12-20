@@ -34,6 +34,12 @@ TEST_ZONE_NAME="${TEST_ZONE_NAME:-dev.cloudflare-gateway-controller.dev}"
 # lb-123.dev.cloudflare-gateway-controller.dev which is 4 levels).
 TEST_TRAFFIC_ZONE_NAME="${TEST_TRAFFIC_ZONE_NAME:-cloudflare-gateway-controller.dev}"
 
+# SPIFFE e2e dependency versions.
+SPIFFE_TRUST_DOMAIN="${SPIFFE_TRUST_DOMAIN:-example.org}"
+SPIRE_CRDS_CHART_VERSION="${SPIRE_CRDS_CHART_VERSION:-0.6.1}"
+SPIRE_CHART_VERSION="${SPIRE_CHART_VERSION:-0.30.3}"
+PODINFO_CHART_VERSION="${PODINFO_CHART_VERSION:->=7.0.0, <8.0.0}"
+
 # Source shared library.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/e2e-lib.sh"
@@ -2737,7 +2743,7 @@ EOF
     helm repo update podinfo
     helm upgrade --install podinfo podinfo/podinfo \
         --namespace "$TEST_NS" \
-        --version '>=6.0.0, <7.0.0' \
+        --version "$PODINFO_CHART_VERSION" \
         --set httpRoute.enabled=true \
         --set-json "httpRoute.parentRefs=[{\"name\":\"pi-gw\"}]" \
         --set "httpRoute.hostnames[0]=$hostname" \
@@ -2798,6 +2804,211 @@ EOF
         || fail "pi-gw still exists"
 }
 
+test_spiffe_mtls() {
+    local hostname="spiffe-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
+    local gw_name="spiffe-gw"
+    local podinfo_release="podinfo"
+    local podinfo_spiffe_id="spiffe://${SPIFFE_TRUST_DOMAIN}/ns/${TEST_NS}/sa/${podinfo_release}"
+    local tunnel_spiffe_id="spiffe://${SPIFFE_TRUST_DOMAIN}/ns/${TEST_NS}/sa/gateway-${gw_name}"
+
+    command -v podcli >/dev/null 2>&1 || fail "podcli not found in PATH"
+
+    log "Installing SPIRE..."
+    helm repo add spiffe https://spiffe.github.io/helm-charts-hardened 2>/dev/null || true
+    helm repo update spiffe
+    helm upgrade --install spire-crds spiffe/spire-crds \
+        --version "$SPIRE_CRDS_CHART_VERSION" \
+        --namespace spire-crds \
+        --create-namespace \
+        --wait --timeout 5m
+    helm upgrade --install spire spiffe/spire \
+        --version "$SPIRE_CHART_VERSION" \
+        --namespace spire-system \
+        --create-namespace \
+        --set global.spire.trustDomain="$SPIFFE_TRUST_DOMAIN" \
+        --set global.spire.namespaces.create=true \
+        --set spire-server.controllerManager.enabled=true \
+        --set spire-server.controllerManager.identities.clusterSPIFFEIDs.default.enabled=false \
+        --set spire-agent.sds.enabled=true \
+        --set spiffe-csi-driver.enabled=true \
+        --set spiffe-oidc-discovery-provider.enabled=false \
+        --wait --timeout 10m
+    kubectl -n spire-system wait --for=condition=Ready pods --all --timeout=5m
+    pass "SPIRE installed"
+
+    log "Registering podinfo and tunnel pods with SPIRE..."
+    kubectl apply -f - <<EOF
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: spiffe-e2e-podinfo
+spec:
+  className: spire-system-spire
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: podinfo
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: $TEST_NS
+---
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: spiffe-e2e-tunnel
+spec:
+  className: spire-system-spire
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cloudflared
+      app.kubernetes.io/instance: $gw_name
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: $TEST_NS
+EOF
+
+    log "Creating CloudflareGatewayParameters and Gateway with SPIFFE Workload API..."
+    kubectl apply -f - <<EOF
+apiVersion: cloudflare-gateway-controller.io/v1
+kind: CloudflareGatewayParameters
+metadata:
+  name: spiffe-params
+  namespace: $TEST_NS
+spec:
+  tunnel:
+    spiffe:
+      workloadAPI:
+        endpoint: unix:///spiffe-workload-api/spire-agent.sock
+        csiDriver: csi.spiffe.io
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: $gw_name
+  namespace: $TEST_NS
+spec:
+  gatewayClassName: cloudflare
+  infrastructure:
+    parametersRef:
+      group: cloudflare-gateway-controller.io
+      kind: CloudflareGatewayParameters
+      name: spiffe-params
+  listeners:
+  - name: https
+    protocol: HTTPS
+    port: 443
+EOF
+    retry 60 5 kubectl wait "gateway/$gw_name" -n "$TEST_NS" \
+        --for=condition=Programmed --timeout=5s \
+        || fail "$gw_name did not become Programmed"
+    retry 60 5 kubectl wait "gateway/$gw_name" -n "$TEST_NS" \
+        --for=condition=Ready --timeout=5s \
+        || fail "$gw_name did not become Ready"
+    pass "$gw_name is Programmed and Ready"
+    wait_for_spiffeid spiffe-e2e-tunnel
+
+    log "Installing podinfo with SPIFFE mTLS..."
+    helm repo add podinfo https://stefanprodan.github.io/podinfo 2>/dev/null || true
+    helm repo update podinfo
+    helm upgrade --install "$podinfo_release" podinfo/podinfo \
+        --namespace "$TEST_NS" \
+        --version "$PODINFO_CHART_VERSION" \
+        --set serviceAccount.enabled=true \
+        --set tls.enabled=true \
+        --set spiffe.enabled=true \
+        --set service.grpcTLS=true \
+        --set-json "spiffe.authorizedIDs=[\"$tunnel_spiffe_id\"]" \
+        --wait --timeout 5m
+    pass "podinfo installed with SPIFFE mTLS"
+    wait_for_spiffeid spiffe-e2e-podinfo
+
+    log "Creating routes and BackendTLSPolicy for podinfo..."
+    kubectl apply -f - <<EOF
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: spiffe-podinfo
+  namespace: $TEST_NS
+spec:
+  targetRefs:
+  - group: ""
+    kind: Service
+    name: podinfo
+  validation:
+    hostname: podinfo.internal
+    wellKnownCACertificates: cloudflare-gateway-controller.io/spiffe
+    subjectAltNames:
+    - type: URI
+      uri: $podinfo_spiffe_id
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: spiffe-podinfo-http
+  namespace: $TEST_NS
+spec:
+  parentRefs:
+  - name: $gw_name
+  hostnames:
+  - "$hostname"
+  rules:
+  - backendRefs:
+    - name: podinfo
+      port: 9899
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata:
+  name: spiffe-podinfo-grpc
+  namespace: $TEST_NS
+spec:
+  parentRefs:
+  - name: $gw_name
+  hostnames:
+  - "$hostname"
+  rules:
+  - backendRefs:
+    - name: podinfo
+      port: 9999
+EOF
+
+    wait_for_cname "$hostname" "$TEST_TRAFFIC_ZONE_NAME"
+    wait_for_https "https://$hostname/"
+
+    log "Verifying podinfo received SPIFFE mTLS from the tunnel..."
+    check_tunnel_spiffe_id() {
+        curl -fsS "https://$hostname/api/pod" \
+            | jq -e --arg id "$tunnel_spiffe_id" '.headers["X-Spiffe-Id"] == [$id]' >/dev/null
+    }
+    retry 10 3 check_tunnel_spiffe_id \
+        || fail "podinfo did not report the tunnel SPIFFE ID"
+    pass "podinfo authorized the tunnel SPIFFE ID"
+
+    log "Running podcli check http..."
+    retry 5 3 podcli check http "https://$hostname/" \
+        || fail "podcli check http failed"
+    pass "podcli check http passed"
+
+    log "Running podcli check grpc..."
+    retry 5 3 podcli check grpc "$hostname:443" --service=podinfo --tls \
+        || fail "podcli check grpc failed"
+    pass "podcli check grpc passed"
+
+    log "Cleaning up SPIFFE mTLS e2e..."
+    kubectl delete grpcroute spiffe-podinfo-grpc -n "$TEST_NS" --ignore-not-found
+    kubectl delete httproute spiffe-podinfo-http -n "$TEST_NS" --ignore-not-found
+    kubectl delete backendtlspolicy spiffe-podinfo -n "$TEST_NS" --ignore-not-found
+    helm uninstall "$podinfo_release" -n "$TEST_NS"
+    kubectl delete gateway "$gw_name" -n "$TEST_NS"
+    retry 60 3 bash -c "! kubectl get gateway '$gw_name' -n '$TEST_NS' 2>/dev/null" \
+        || fail "$gw_name still exists"
+    kubectl delete cloudflaregatewayparameters spiffe-params -n "$TEST_NS" --ignore-not-found
+    kubectl delete clusterspiffeid spiffe-e2e-podinfo spiffe-e2e-tunnel --ignore-not-found
+    helm uninstall spire -n spire-system
+    helm uninstall spire-crds -n spire-crds
+}
+
 # ─── Run ──────────────────────────────────────────────────────────────────────
 
 run_tests \
@@ -2819,4 +3030,5 @@ run_tests \
     test_reconcile_gateway \
     test_rotate_gateway_token \
     test_watch_gateway_token \
-    test_podinfo
+    test_podinfo \
+    test_spiffe_mtls
