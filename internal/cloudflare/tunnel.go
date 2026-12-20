@@ -6,7 +6,6 @@ package cloudflare
 import (
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -21,7 +20,6 @@ import (
 	cfdclient "github.com/cloudflare/cloudflared/client"
 	"github.com/cloudflare/cloudflared/config"
 	"github.com/cloudflare/cloudflared/connection"
-	"github.com/cloudflare/cloudflared/edgediscovery"
 	"github.com/cloudflare/cloudflared/edgediscovery/allregions"
 	"github.com/cloudflare/cloudflared/features"
 	"github.com/cloudflare/cloudflared/ingress"
@@ -217,14 +215,7 @@ func RunTunnel(ctx context.Context, handler http.Handler, rt http.RoundTripper, 
 	connectorID := clientConfig.ConnectorID
 
 	// Protocol selector.
-	protocolSelector, err := connection.NewProtocolSelector(
-		connection.HTTP2.String(),
-		creds.AccountTag,
-		true, // tunnelTokenProvided
-		edgediscovery.ProtocolPercentage,
-		connection.ResolveTTL,
-		zlog,
-	)
+	protocolSelector, err := connection.NewProtocolSelector(connection.HTTP2.String(), zlog)
 	if err != nil {
 		return fmt.Errorf("creating protocol selector: %w", err)
 	}
@@ -255,7 +246,7 @@ func RunTunnel(ctx context.Context, handler http.Handler, rt http.RoundTripper, 
 	originDialerService.AddReservedService(dnsService, []netip.AddrPort{origins.VirtualDNSServiceAddr})
 
 	// Observer.
-	observer := connection.NewObserver(zlog, zlog)
+	observer := connection.NewObserver(zlog)
 
 	// Combined health/readiness/metrics server.
 	tracker := tunnelstate.NewConnTracker(zlog)
@@ -273,7 +264,6 @@ func RunTunnel(ctx context.Context, handler http.Handler, rt http.RoundTripper, 
 		HAConnections:                       4,
 		Tags:                                []pogs.Tag{{Name: "ID", Value: connectorID.String()}},
 		Log:                                 zlog,
-		LogTransport:                        zlog,
 		Observer:                            observer,
 		ReportedVersion:                     version,
 		Retries:                             5,
@@ -307,9 +297,7 @@ func RunTunnel(ctx context.Context, handler http.Handler, rt http.RoundTripper, 
 	}
 
 	connectedSignal := signal.New(make(chan struct{}))
-	reconnectCh := make(chan supervisor.ReconnectSignal, tunnelConfig.HAConnections)
-
-	return supervisor.StartTunnelDaemon(ctx, tunnelConfig, wrapper, connectedSignal, reconnectCh, graceShutdownC)
+	return supervisor.StartTunnelDaemon(ctx, tunnelConfig, wrapper, connectedSignal, graceShutdownC)
 }
 
 func parseTunnelToken(tokenStr string) (*connection.TunnelToken, error) {
@@ -325,23 +313,5 @@ func parseTunnelToken(tokenStr string) (*connection.TunnelToken, error) {
 }
 
 func createTunnelTLSConfig(serverName string) (*tls.Config, error) {
-	tlsCfg, err := tlsconfig.GetConfig(&tlsconfig.TLSParameters{ServerName: serverName})
-	if err != nil {
-		return nil, err
-	}
-	if tlsCfg.RootCAs == nil {
-		rootCAs, err := x509.SystemCertPool()
-		if err != nil {
-			return nil, fmt.Errorf("getting system cert pool: %w", err)
-		}
-		cfCAs, err := tlsconfig.GetCloudflareRootCA()
-		if err != nil {
-			return nil, fmt.Errorf("getting Cloudflare root CAs: %w", err)
-		}
-		for _, ca := range cfCAs {
-			rootCAs.AddCert(ca)
-		}
-		tlsCfg.RootCAs = rootCAs
-	}
-	return tlsCfg, nil
+	return tlsconfig.CreateTunnelConfig("", serverName)
 }
