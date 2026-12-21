@@ -1505,7 +1505,8 @@ func TestGatewayReconciler_HTTPRouteUnsupportedFeatures(t *testing.T) {
 	})
 	waitForGatewayProgrammed(g, gw)
 
-	// Create route with unsupported features: filter, header match, method match.
+	// Create route with unsupported feature: filter. Header and method
+	// matches are supported.
 	method := gatewayv1.HTTPMethodGet
 	route := &gatewayv1.HTTPRoute{
 		ObjectMeta: metav1.ObjectMeta{
@@ -1564,8 +1565,6 @@ func TestGatewayReconciler_HTTPRouteUnsupportedFeatures(t *testing.T) {
 		g.Expect(accepted.Status).To(Equal(metav1.ConditionFalse))
 		g.Expect(accepted.Reason).To(Equal(string(gatewayv1.RouteReasonUnsupportedValue)))
 		g.Expect(accepted.Message).To(ContainSubstring("filters is not supported"))
-		g.Expect(accepted.Message).To(ContainSubstring("headers is not supported"))
-		g.Expect(accepted.Message).To(ContainSubstring("method is not supported"))
 	}).WithTimeout(10 * time.Second).WithPolling(100 * time.Millisecond).Should(Succeed())
 }
 
@@ -1882,8 +1881,10 @@ func TestGatewayReconciler_HTTPRouteUnsupportedFeaturesExtended(t *testing.T) {
 	})
 	waitForGatewayProgrammed(g, gw)
 
-	// Create route with all remaining unsupported features.
-	exactMatch := gatewayv1.PathMatchExact
+	// Create route with all remaining unsupported features. Regular expression
+	// path and query matches are now supported and must not be rejected.
+	regexMatch := gatewayv1.PathMatchRegularExpression
+	regexQueryParam := gatewayv1.QueryParamMatchRegularExpression
 	timeout := gatewayv1.Duration("5s")
 	route := &gatewayv1.HTTPRoute{
 		ObjectMeta: metav1.ObjectMeta{
@@ -1911,11 +1912,11 @@ func TestGatewayReconciler_HTTPRouteUnsupportedFeaturesExtended(t *testing.T) {
 					Matches: []gatewayv1.HTTPRouteMatch{
 						{
 							Path: &gatewayv1.HTTPPathMatch{
-								Type:  &exactMatch,
+								Type:  &regexMatch,
 								Value: new(string),
 							},
 							QueryParams: []gatewayv1.HTTPQueryParamMatch{
-								{Name: "key", Value: "val"},
+								{Type: &regexQueryParam, Name: "key", Value: "val"},
 							},
 						},
 					},
@@ -1937,7 +1938,7 @@ func TestGatewayReconciler_HTTPRouteUnsupportedFeaturesExtended(t *testing.T) {
 			},
 		},
 	}
-	*route.Spec.Rules[0].Matches[0].Path.Value = "/exact"
+	*route.Spec.Rules[0].Matches[0].Path.Value = "^/exact$"
 	g.Expect(testClient.Create(testCtx, route)).To(Succeed())
 	t.Cleanup(func() {
 		var latest gatewayv1.HTTPRoute
@@ -1959,8 +1960,6 @@ func TestGatewayReconciler_HTTPRouteUnsupportedFeaturesExtended(t *testing.T) {
 		g.Expect(accepted.Message).To(ContainSubstring("parentRefs[0].port is not supported"))
 		g.Expect(accepted.Message).To(ContainSubstring("timeouts is not supported"))
 		g.Expect(accepted.Message).To(ContainSubstring("retry is not supported"))
-		g.Expect(accepted.Message).To(ContainSubstring("queryParams is not supported"))
-		g.Expect(accepted.Message).To(ContainSubstring("path.type \"Exact\" is not supported"))
 		g.Expect(accepted.Message).To(ContainSubstring("backendRefs[0].filters is not supported"))
 	}).WithTimeout(10 * time.Second).WithPolling(100 * time.Millisecond).Should(Succeed())
 }
@@ -2327,9 +2326,11 @@ func TestGatewayReconciler_GRPCRouteUnsupportedFeatures(t *testing.T) {
 	})
 	waitForGatewayProgrammed(g, gw)
 
-	// GRPCRoute with unsupported features: parentRef.port, method match, header match
+	// GRPCRoute with unsupported feature: parentRef.port. Regex method/header
+	// matches are supported.
 	portNum := gatewayv1.PortNumber(443)
-	methodType := gatewayv1.GRPCMethodMatchExact
+	methodType := gatewayv1.GRPCMethodMatchRegularExpression
+	headerType := gatewayv1.GRPCHeaderMatchRegularExpression
 	svcName := "mypackage.MyService"
 	methodName := "MyMethod"
 	route := &gatewayv1.GRPCRoute{
@@ -2358,6 +2359,7 @@ func TestGatewayReconciler_GRPCRouteUnsupportedFeatures(t *testing.T) {
 							},
 							Headers: []gatewayv1.GRPCHeaderMatch{
 								{
+									Type:  &headerType,
 									Name:  "x-custom",
 									Value: "v",
 								},
@@ -2397,8 +2399,6 @@ func TestGatewayReconciler_GRPCRouteUnsupportedFeatures(t *testing.T) {
 		g.Expect(accepted.Status).To(Equal(metav1.ConditionFalse))
 		g.Expect(accepted.Reason).To(Equal(string(gatewayv1.RouteReasonUnsupportedValue)))
 		g.Expect(accepted.Message).To(ContainSubstring("spec.parentRefs[0].port is not supported"))
-		g.Expect(accepted.Message).To(ContainSubstring("spec.rules[0].matches[0].method is not supported"))
-		g.Expect(accepted.Message).To(ContainSubstring("spec.rules[0].matches[0].headers is not supported"))
 	}).WithTimeout(10 * time.Second).WithPolling(100 * time.Millisecond).Should(Succeed())
 }
 

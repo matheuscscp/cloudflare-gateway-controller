@@ -46,6 +46,86 @@ type routeObject interface {
 	buildProxyRoutes(ctx context.Context, r client.Reader) (routes []proxy.Route, deniedRefs []string, err error)
 }
 
+// proxyRouteMatch holds the proxy-level match criteria derived from one
+// Gateway API route match.
+type proxyRouteMatch struct {
+	pathPrefix  string
+	pathType    string
+	headers     []proxy.HeaderMatch
+	queryParams []proxy.QueryParamMatch
+	method      string
+	grpcMethod  *proxy.GRPCMethodMatch
+}
+
+func httpRouteProxyMatches(rule gatewayv1.HTTPRouteRule) []proxyRouteMatch {
+	if len(rule.Matches) == 0 {
+		return []proxyRouteMatch{{}}
+	}
+	matches := make([]proxyRouteMatch, 0, len(rule.Matches))
+	for _, m := range rule.Matches {
+		pm := proxyRouteMatch{}
+		if m.Path != nil {
+			if m.Path.Value != nil {
+				pm.pathPrefix = *m.Path.Value
+			}
+			if m.Path.Type != nil {
+				pm.pathType = string(*m.Path.Type)
+			}
+		}
+		for _, h := range m.Headers {
+			headerType := ""
+			if h.Type != nil {
+				headerType = string(*h.Type)
+			}
+			pm.headers = append(pm.headers, proxy.HeaderMatch{Type: headerType, Name: string(h.Name), Value: h.Value})
+		}
+		for _, q := range m.QueryParams {
+			queryType := ""
+			if q.Type != nil {
+				queryType = string(*q.Type)
+			}
+			pm.queryParams = append(pm.queryParams, proxy.QueryParamMatch{Type: queryType, Name: string(q.Name), Value: q.Value})
+		}
+		if m.Method != nil {
+			pm.method = string(*m.Method)
+		}
+		matches = append(matches, pm)
+	}
+	return matches
+}
+
+func grpcRouteProxyMatches(rule gatewayv1.GRPCRouteRule) []proxyRouteMatch {
+	if len(rule.Matches) == 0 {
+		return []proxyRouteMatch{{}}
+	}
+	matches := make([]proxyRouteMatch, 0, len(rule.Matches))
+	for _, m := range rule.Matches {
+		pm := proxyRouteMatch{}
+		if m.Method != nil {
+			gm := &proxy.GRPCMethodMatch{}
+			if m.Method.Type != nil {
+				gm.Type = string(*m.Method.Type)
+			}
+			if m.Method.Service != nil {
+				gm.Service = *m.Method.Service
+			}
+			if m.Method.Method != nil {
+				gm.Method = *m.Method.Method
+			}
+			pm.grpcMethod = gm
+		}
+		for _, h := range m.Headers {
+			headerType := ""
+			if h.Type != nil {
+				headerType = string(*h.Type)
+			}
+			pm.headers = append(pm.headers, proxy.HeaderMatch{Type: headerType, Name: string(h.Name), Value: h.Value})
+		}
+		matches = append(matches, pm)
+	}
+	return matches
+}
+
 // httpRouteObject wraps an HTTPRoute to implement routeObject.
 type httpRouteObject struct {
 	route *gatewayv1.HTTPRoute
@@ -64,11 +144,20 @@ func (h *httpRouteObject) deepCopy() client.Object { return h.route.DeepCopy() }
 func (h *httpRouteObject) validate() []string      { return validateHTTPRoute(h.route) }
 
 func (h *httpRouteObject) hostnamePathKeys() []hostnamePathKey {
-	keys := make([]hostnamePathKey, 0, len(h.route.Spec.Rules)*len(h.route.Spec.Hostnames))
+	var keys []hostnamePathKey
 	for _, rule := range h.route.Spec.Rules {
-		path := pathFromMatches(rule.Matches)
-		for _, hostname := range h.route.Spec.Hostnames {
-			keys = append(keys, hostnamePathKey{hostname: string(hostname), path: path})
+		matches := httpRouteProxyMatches(rule)
+		for _, match := range matches {
+			for _, hostname := range h.route.Spec.Hostnames {
+				keys = append(keys, hostnamePathKeyFromRoute(proxy.Route{
+					Hostname:    string(hostname),
+					PathPrefix:  match.pathPrefix,
+					PathType:    match.pathType,
+					Headers:     match.headers,
+					QueryParams: match.queryParams,
+					Method:      match.method,
+				}))
+			}
 		}
 	}
 	return keys
@@ -101,16 +190,21 @@ func (h *httpRouteObject) buildProxyRoutes(ctx context.Context, r client.Reader)
 			continue
 		}
 		sp := buildSessionPersistence(rule.SessionPersistence) //nolint:staticcheck // Inline sessionPersistence is deprecated in Gateway API v1.7 but still supported.
-		pathPrefix := pathFromMatches(rule.Matches)
-		for _, hostname := range h.route.Spec.Hostnames {
-			routes = append(routes, proxy.Route{
-				Hostname:           string(hostname),
-				PathPrefix:         pathPrefix,
-				Owner:              owner,
-				OwnerKind:          ownerKind,
-				Backends:           backends,
-				SessionPersistence: sp,
-			})
+		for _, match := range httpRouteProxyMatches(rule) {
+			for _, hostname := range h.route.Spec.Hostnames {
+				routes = append(routes, proxy.Route{
+					Hostname:           string(hostname),
+					PathPrefix:         match.pathPrefix,
+					PathType:           match.pathType,
+					Headers:            match.headers,
+					QueryParams:        match.queryParams,
+					Method:             match.method,
+					Owner:              owner,
+					OwnerKind:          ownerKind,
+					Backends:           backends,
+					SessionPersistence: sp,
+				})
+			}
 		}
 	}
 	return routes, allDeniedRefs, nil
@@ -134,10 +228,18 @@ func (g *grpcRouteObject) deepCopy() client.Object { return g.route.DeepCopy() }
 func (g *grpcRouteObject) validate() []string      { return validateGRPCRoute(g.route) }
 
 func (g *grpcRouteObject) hostnamePathKeys() []hostnamePathKey {
-	keys := make([]hostnamePathKey, 0, len(g.route.Spec.Rules)*len(g.route.Spec.Hostnames))
-	for range g.route.Spec.Rules {
-		for _, hostname := range g.route.Spec.Hostnames {
-			keys = append(keys, hostnamePathKey{hostname: string(hostname), path: "", protocol: proxy.ProtocolGRPC})
+	var keys []hostnamePathKey
+	for _, rule := range g.route.Spec.Rules {
+		matches := grpcRouteProxyMatches(rule)
+		for _, match := range matches {
+			for _, hostname := range g.route.Spec.Hostnames {
+				keys = append(keys, hostnamePathKeyFromRoute(proxy.Route{
+					Hostname:   string(hostname),
+					Protocol:   proxy.ProtocolGRPC,
+					Headers:    match.headers,
+					GRPCMethod: match.grpcMethod,
+				}))
+			}
 		}
 	}
 	return keys
@@ -170,15 +272,19 @@ func (g *grpcRouteObject) buildProxyRoutes(ctx context.Context, r client.Reader)
 			continue
 		}
 		sp := buildSessionPersistence(rule.SessionPersistence) //nolint:staticcheck // Inline sessionPersistence is deprecated in Gateway API v1.7 but still supported.
-		for _, hostname := range g.route.Spec.Hostnames {
-			routes = append(routes, proxy.Route{
-				Hostname:           string(hostname),
-				Protocol:           proxy.ProtocolGRPC,
-				Owner:              owner,
-				OwnerKind:          ownerKind,
-				Backends:           backends,
-				SessionPersistence: sp,
-			})
+		for _, match := range grpcRouteProxyMatches(rule) {
+			for _, hostname := range g.route.Spec.Hostnames {
+				routes = append(routes, proxy.Route{
+					Hostname:           string(hostname),
+					Protocol:           proxy.ProtocolGRPC,
+					Headers:            match.headers,
+					GRPCMethod:         match.grpcMethod,
+					Owner:              owner,
+					OwnerKind:          ownerKind,
+					Backends:           backends,
+					SessionPersistence: sp,
+				})
+			}
 		}
 	}
 	return routes, allDeniedRefs, nil
@@ -219,10 +325,45 @@ func validateGRPCRoute(route *gatewayv1.GRPCRoute) []string {
 		}
 		for j, m := range rule.Matches {
 			if m.Method != nil {
-				issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].method is not supported", i, j))
+				methodType := gatewayv1.GRPCMethodMatchExact
+				if m.Method.Type != nil {
+					methodType = *m.Method.Type
+				}
+				switch methodType {
+				case gatewayv1.GRPCMethodMatchExact:
+				case gatewayv1.GRPCMethodMatchRegularExpression:
+					if m.Method.Service != nil && *m.Method.Service != "" {
+						if err := validateMatchRegex(*m.Method.Service); err != nil {
+							issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].method.service %q is not a valid regular expression: %v", i, j, *m.Method.Service, err))
+						}
+					}
+					if m.Method.Method != nil && *m.Method.Method != "" {
+						if err := validateMatchRegex(*m.Method.Method); err != nil {
+							issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].method.method %q is not a valid regular expression: %v", i, j, *m.Method.Method, err))
+						}
+					}
+				default:
+					issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].method.type %q is not supported", i, j, methodType))
+				}
+				if (m.Method.Service == nil || *m.Method.Service == "") &&
+					(m.Method.Method == nil || *m.Method.Method == "") {
+					issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].method: service or method is required", i, j))
+				}
 			}
-			if len(m.Headers) > 0 {
-				issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].headers is not supported", i, j))
+			for k, h := range m.Headers {
+				headerType := gatewayv1.GRPCHeaderMatchExact
+				if h.Type != nil {
+					headerType = *h.Type
+				}
+				switch headerType {
+				case gatewayv1.GRPCHeaderMatchExact:
+				case gatewayv1.GRPCHeaderMatchRegularExpression:
+					if err := validateMatchRegex(h.Value); err != nil {
+						issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].headers[%d].value %q is not a valid regular expression: %v", i, j, k, h.Value, err))
+					}
+				default:
+					issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].headers[%d].type %q is not supported", i, j, k, headerType))
+				}
 			}
 		}
 	}

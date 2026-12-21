@@ -716,17 +716,48 @@ func validateHTTPRoute(route *gatewayv1.HTTPRoute) []string {
 			}
 		}
 		for j, m := range rule.Matches {
-			if len(m.Headers) > 0 {
-				issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].headers is not supported", i, j))
+			for k, header := range m.Headers {
+				headerType := gatewayv1.HeaderMatchExact
+				if header.Type != nil {
+					headerType = *header.Type
+				}
+				switch headerType {
+				case gatewayv1.HeaderMatchExact:
+				case gatewayv1.HeaderMatchRegularExpression:
+					if err := validateMatchRegex(header.Value); err != nil {
+						issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].headers[%d].value %q is not a valid regular expression: %v", i, j, k, header.Value, err))
+					}
+				default:
+					issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].headers[%d].type %q is not supported", i, j, k, headerType))
+				}
 			}
-			if len(m.QueryParams) > 0 {
-				issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].queryParams is not supported", i, j))
+			for k, query := range m.QueryParams {
+				queryType := gatewayv1.QueryParamMatchExact
+				if query.Type != nil {
+					queryType = *query.Type
+				}
+				switch queryType {
+				case gatewayv1.QueryParamMatchExact:
+				case gatewayv1.QueryParamMatchRegularExpression:
+					if err := validateMatchRegex(query.Value); err != nil {
+						issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].queryParams[%d].value %q is not a valid regular expression: %v", i, j, k, query.Value, err))
+					}
+				default:
+					issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].queryParams[%d].type %q is not supported", i, j, k, queryType))
+				}
 			}
-			if m.Method != nil {
-				issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].method is not supported", i, j))
-			}
-			if m.Path != nil && m.Path.Type != nil && *m.Path.Type != gatewayv1.PathMatchPathPrefix {
-				issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].path.type %q is not supported; only PathPrefix is supported", i, j, *m.Path.Type))
+			if m.Path != nil && m.Path.Type != nil {
+				switch *m.Path.Type {
+				case gatewayv1.PathMatchPathPrefix, gatewayv1.PathMatchExact:
+				case gatewayv1.PathMatchRegularExpression:
+					if m.Path.Value == nil {
+						issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].path.value is required for RegularExpression", i, j))
+					} else if err := validateMatchRegex(*m.Path.Value); err != nil {
+						issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].path.value %q is not a valid regular expression: %v", i, j, *m.Path.Value, err))
+					}
+				default:
+					issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].path.type %q is not supported", i, j, *m.Path.Type))
+				}
 			}
 		}
 	}
@@ -781,13 +812,101 @@ func formatRouteOwner(owner routeOwner) string {
 	return fmt.Sprintf("%s/%s", owner.namespace, owner.name)
 }
 
-// hostnamePathKey is a (hostname, pathPrefix, protocol) tuple used to detect
-// conflicting routes. HTTP and gRPC routes on the same hostname don't conflict
-// because the proxy routes them separately based on Content-Type.
+// hostnamePathKey identifies a route match for conflict detection. HTTP and
+// gRPC routes on the same hostname don't conflict because the proxy routes
+// them separately based on Content-Type.
 type hostnamePathKey struct {
-	hostname string
-	path     string
-	protocol string
+	hostname    string
+	path        string
+	pathType    string
+	protocol    string
+	method      string
+	headers     string
+	queryParams string
+	grpcMethod  string
+}
+
+func validateMatchRegex(pattern string) error {
+	if pattern == "" {
+		return fmt.Errorf("pattern must not be empty")
+	}
+	if _, err := regexp.Compile(`^(?:` + pattern + `)$`); err != nil {
+		return err
+	}
+	return nil
+}
+
+func normalizePathType(pathType string) string {
+	if pathType == "" {
+		return proxy.PathMatchTypePrefix
+	}
+	return pathType
+}
+
+func normalizeMatchType(matchType string) string {
+	if matchType == "" {
+		return proxy.MatchTypeExact
+	}
+	return matchType
+}
+
+func normalizeRoutePath(pathType, path string) string {
+	if path == "" {
+		return "/"
+	}
+	if pathType == proxy.PathMatchTypeExact || pathType == proxy.PathMatchTypeRegularExpression {
+		return path
+	}
+	trimmed := strings.TrimRight(path, "/")
+	if trimmed == "" {
+		return "/"
+	}
+	return trimmed
+}
+
+func headerMatchesKey(matches []proxy.HeaderMatch) string {
+	if len(matches) == 0 {
+		return ""
+	}
+	parts := make([]string, len(matches))
+	for i, m := range matches {
+		parts[i] = normalizeMatchType(m.Type) + "\x00" + strings.ToLower(m.Name) + "=" + m.Value
+	}
+	slices.Sort(parts)
+	return strings.Join(parts, "\x00")
+}
+
+func queryParamMatchesKey(matches []proxy.QueryParamMatch) string {
+	if len(matches) == 0 {
+		return ""
+	}
+	parts := make([]string, len(matches))
+	for i, m := range matches {
+		parts[i] = normalizeMatchType(m.Type) + "\x00" + m.Name + "=" + m.Value
+	}
+	slices.Sort(parts)
+	return strings.Join(parts, "\x00")
+}
+
+func grpcMethodKey(m *proxy.GRPCMethodMatch) string {
+	if m == nil {
+		return ""
+	}
+	return normalizeMatchType(m.Type) + "\x00" + m.Service + "\x00" + m.Method
+}
+
+func hostnamePathKeyFromRoute(r proxy.Route) hostnamePathKey {
+	pathType := normalizePathType(r.PathType)
+	return hostnamePathKey{
+		hostname:    r.Hostname,
+		path:        normalizeRoutePath(pathType, r.PathPrefix),
+		pathType:    pathType,
+		protocol:    r.Protocol,
+		method:      r.Method,
+		headers:     headerMatchesKey(r.Headers),
+		queryParams: queryParamMatchesKey(r.QueryParams),
+		grpcMethod:  grpcMethodKey(r.GRPCMethod),
+	}
 }
 
 // findConflictingRoutes detects routes that claim the same (hostname, pathPrefix)
@@ -811,7 +930,7 @@ func findConflictingRoutes(existingConfig *proxy.Config, routes []routeObject) m
 			if !ok {
 				continue // skip pre-upgrade entries without Owner
 			}
-			key := hostnamePathKey{hostname: r.Hostname, path: r.PathPrefix, protocol: r.Protocol}
+			key := hostnamePathKeyFromRoute(r)
 			claimed[key] = owner
 		}
 	}
@@ -1117,20 +1236,4 @@ func routeDNSMessage(route routeObject, dns dnsPolicy) string {
 		}
 	}
 	return msg.String()
-}
-
-// pathFromMatches extracts a path prefix from the first HTTPRouteMatch that has
-// a PathPrefix match. Returns empty string if no path match is specified.
-func pathFromMatches(matches []gatewayv1.HTTPRouteMatch) string {
-	for _, m := range matches {
-		if m.Path == nil {
-			continue
-		}
-		if m.Path.Type == nil || *m.Path.Type == gatewayv1.PathMatchPathPrefix {
-			if m.Path.Value != nil {
-				return *m.Path.Value
-			}
-		}
-	}
-	return ""
 }
