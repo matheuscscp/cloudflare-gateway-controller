@@ -77,7 +77,7 @@ The following fields are not supported and must not be set:
 - Multiple `backendRefs` in a single rule are supported. The embedded reverse
   proxy distributes requests across backends according to their `weight` fields
   (traffic splitting).
-- Cross-namespace `backendRefs` must be allowed by a `ReferenceGrant`.
+- Cross-namespace `backendRefs` must be allowed by a [ReferenceGrant](ReferenceGrant.md).
   Without one, the GRPCRoute is accepted but the condition
   `ResolvedRefs=False/RefNotPermitted` is set.
 - A [BackendTLSPolicy](BackendTLSPolicy.md) targeting a backend Service
@@ -154,7 +154,7 @@ When a reference cannot be resolved:
 - `reason: RefNotPermitted`
 
 The `RefNotPermitted` reason indicates a cross-namespace backendRef is not
-permitted by a `ReferenceGrant`.
+permitted by a [ReferenceGrant](ReferenceGrant.md).
 
 #### DNS records applied
 
