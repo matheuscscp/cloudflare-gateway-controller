@@ -3280,6 +3280,8 @@ test_flagger_progressive_delivery() {
     local canary_name="flagger-podinfo"
     local primary_name="flagger-podinfo-primary"
     local canary_svc="flagger-podinfo-canary"
+    local traffic_samples=300
+    local traffic_tolerance_pct=12
 
     flagger_route_weight() {
         local suffix="$1"
@@ -3295,6 +3297,94 @@ test_flagger_progressive_delivery() {
             | jq -r --arg name "${canary_name}-${suffix}" \
                 '.spec.rules[].backendRefs[] | select(.name == $name) | .weight' \
             | head -n 1
+    }
+
+    flagger_assert_weights() {
+        local expected_primary="$1" expected_canary="$2"
+        local http_primary http_canary route_primary route_canary
+        http_primary=$(flagger_httproute_weight primary || true)
+        http_canary=$(flagger_httproute_weight canary || true)
+        route_primary=$(flagger_route_weight primary || true)
+        route_canary=$(flagger_route_weight canary || true)
+        printf 'HTTPRoute=%s/%s routeConfig=%s/%s' \
+            "${http_primary:-?}" "${http_canary:-?}" "${route_primary:-?}" "${route_canary:-?}"
+        if [ "$http_primary" = "$expected_primary" ] && [ "$http_canary" = "$expected_canary" ] && \
+            [ "$route_primary" = "$expected_primary" ] && [ "$route_canary" = "$expected_canary" ]; then
+            return 0
+        fi
+        return 1
+    }
+
+    wait_for_weights() {
+        local label="$1" expected_primary="$2" expected_canary="$3"
+        local observed="" i
+        for i in $(seq 1 150); do
+            if observed=$(flagger_assert_weights "$expected_primary" "$expected_canary"); then
+                pass "$label: $observed"
+                return 0
+            fi
+            sleep 1
+        done
+        fail "$label: expected HTTPRoute and route config weights primary=${expected_primary} canary=${expected_canary}, last observed $observed"
+    }
+
+    sample_podinfo_responses() {
+        local output="$1" count="$2" url="https://${hostname}/api/info"
+        : > "$output"
+        seq 1 "$count" | xargs -P 16 -n 1 bash -c '
+            url="$1"
+            if body=$(curl -fsS --connect-timeout 5 --max-time 10 "$url" 2>/dev/null); then
+                printf "%s" "$body" | jq -r ".message + \" \" + .hostname" 2>/dev/null || printf "invalid invalid\n"
+            else
+                printf "invalid invalid\n"
+            fi
+        ' _ "$url" >> "$output" || true
+    }
+
+    verify_weighted_traffic() {
+        local label="$1" expected_primary="$2" expected_canary="$3" samples="${4:-$traffic_samples}"
+        local observed_before observed_after output counts
+        local primary_count canary_count invalid_count canary_pct lower upper
+
+        if ! observed_before=$(flagger_assert_weights "$expected_primary" "$expected_canary"); then
+            fail "$label: route weights before sampling did not match expected primary=${expected_primary} canary=${expected_canary}: $observed_before"
+        fi
+
+        output=$(mktemp)
+        sample_podinfo_responses "$output" "$samples"
+
+        if ! observed_after=$(flagger_assert_weights "$expected_primary" "$expected_canary"); then
+            rm -f "$output"
+            fail "$label: route weights changed during sampling (expected primary=${expected_primary} canary=${expected_canary}): $observed_after"
+        fi
+
+        counts=$(awk '
+            NF != 2 || $2 == "invalid" { invalid++; next }
+            $1 == "flagger-primary" && $2 ~ /^flagger-podinfo-primary-/ { primary++; next }
+            $1 == "flagger-canary" && $2 ~ /^flagger-podinfo-/ && $2 !~ /^flagger-podinfo-primary-/ { canary++; next }
+            { invalid++ }
+            END { printf "%d %d %d\n", primary+0, canary+0, invalid+0 }
+        ' "$output")
+        rm -f "$output"
+        read -r primary_count canary_count invalid_count <<<"$counts"
+
+        [ "$invalid_count" -eq 0 ] \
+            || fail "$label: observed $invalid_count invalid/failed responses out of $samples"
+        [ $((primary_count + canary_count)) -eq "$samples" ] \
+            || fail "$label: observed $primary_count primary + $canary_count canary != $samples samples"
+
+        canary_pct=$((canary_count * 100 / samples))
+        if [ "$expected_canary" -eq 0 ]; then
+            [ "$canary_count" -eq 0 ] \
+                || fail "$label: expected no canary traffic, observed $canary_count/$samples canary responses"
+        else
+            lower=$((expected_canary - traffic_tolerance_pct))
+            upper=$((expected_canary + traffic_tolerance_pct))
+            if [ "$canary_pct" -lt "$lower" ] || [ "$canary_pct" -gt "$upper" ]; then
+                fail "$label: observed canary traffic ${canary_pct}% ($canary_count/$samples), expected ${expected_canary}% +/- ${traffic_tolerance_pct}%"
+            fi
+        fi
+        pass "$label: observed primary=${primary_count}/${samples} canary=${canary_count}/${samples} (expected primary=${expected_primary}% canary=${expected_canary}%)"
     }
 
     log "Installing Flagger ${FLAGGER_CHART_VERSION} with Gateway API provider and built-in Prometheus..."
@@ -3418,19 +3508,19 @@ spec:
       namespace: $TEST_NS
       name: $gw_name
   analysis:
-    interval: 15s
+    interval: 30s
     threshold: 2
-    maxWeight: 50
-    stepWeight: 50
+    maxWeight: 75
+    stepWeight: 25
     metrics:
     - name: request-success-rate
       thresholdRange:
         min: 99
-      interval: 15s
+      interval: 30s
     - name: request-duration
       thresholdRange:
         max: 5000
-      interval: 15s
+      interval: 30s
 EOF
 
     retry 120 2 bash -c "test \"\$(kubectl get canary '$canary_name' -n '$TEST_NS' -o jsonpath='{.status.phase}')\" = Initialized" \
@@ -3450,58 +3540,33 @@ EOF
         || fail "initial public endpoint did not serve primary message"
     pass "Initial public endpoint serves primary version"
 
-    log "Verifying initial route config weights..."
-    local initial_primary initial_canary
-    initial_primary=$(flagger_route_weight primary || true)
-    initial_canary=$(flagger_route_weight canary || true)
-    [ "$initial_primary" = "100" ] && [ "$initial_canary" = "0" ] \
-        || fail "expected initial route weights 100/0, got ${initial_primary:-?}/${initial_canary:-?}"
-    pass "Initial route config weights are primary=100 canary=0"
+    log "Verifying initial route config weights and baseline traffic distribution..."
+    wait_for_weights "Initial weights" 100 0
+    verify_weighted_traffic "Initial traffic distribution" 100 0 100
 
-    log "Starting continuous traffic and response sampler..."
-    local load_log sampler_log load_pid sampler_pid
+    log "Starting continuous traffic generator..."
+    local load_log load_pid
     load_log=$(mktemp)
-    sampler_log=$(mktemp)
-    "$CFGWCTL" test load --url "https://$hostname/api/info" --duration 3m --concurrency 10 >"$load_log" 2>&1 &
+    "$CFGWCTL" test load --url "https://$hostname/api/info" --duration 5m --concurrency 5 >"$load_log" 2>&1 &
     load_pid=$!
-    (
-        while true; do
-            curl -fsS --connect-timeout 3 --max-time 5 "https://$hostname/api/info" 2>/dev/null \
-                | jq -r '.message // empty' >>"$sampler_log" 2>/dev/null || true
-            sleep 0.2
-        done
-    ) &
-    sampler_pid=$!
     sleep 5
 
     log "Triggering canary by changing podinfo message to 'flagger-canary'..."
     kubectl set env deployment/"$canary_name" -n "$TEST_NS" PODINFO_UI_MESSAGE=flagger-canary
 
-    local observed_weights="" http_primary http_canary route_primary route_canary
-    for i in $(seq 1 120); do
-        http_primary=$(flagger_httproute_weight primary || true)
-        http_canary=$(flagger_httproute_weight canary || true)
-        if [[ "$http_primary" =~ ^[0-9]+$ ]] && [[ "$http_canary" =~ ^[0-9]+$ ]] && \
-            [ "$http_canary" -gt 0 ] && [ "$http_canary" -lt 100 ]; then
-            route_primary=$(flagger_route_weight primary || true)
-            route_canary=$(flagger_route_weight canary || true)
-            if [ "$route_primary" = "$http_primary" ] && [ "$route_canary" = "$http_canary" ]; then
-                observed_weights="HTTPRoute=${http_primary}/${http_canary} routeConfig=${route_primary}/${route_canary}"
-                break
-            fi
-        fi
-        sleep 1
-    done
-    [ -n "$observed_weights" ] \
-        || fail "did not observe Flagger intermediate HTTPRoute weights reflected in route config"
-    pass "Flagger weight shift reached proxy route config: $observed_weights"
+    wait_for_weights "Canary weight 25%" 75 25
+    verify_weighted_traffic "Traffic at primary=75 canary=25" 75 25
 
-    retry 180 2 bash -c "test \"\$(kubectl get canary '$canary_name' -n '$TEST_NS' -o jsonpath='{.status.phase}')\" = Succeeded" \
+    wait_for_weights "Canary weight 50%" 50 50
+    verify_weighted_traffic "Traffic at primary=50 canary=50" 50 50
+
+    wait_for_weights "Canary weight 75%" 25 75
+    verify_weighted_traffic "Traffic at primary=25 canary=75" 25 75
+
+    retry 240 2 bash -c "test \"\$(kubectl get canary '$canary_name' -n '$TEST_NS' -o jsonpath='{.status.phase}')\" = Succeeded" \
         || fail "Flagger Canary did not reach Succeeded"
     pass "Flagger Canary reached Succeeded"
 
-    kill "$sampler_pid" 2>/dev/null || true
-    wait "$sampler_pid" 2>/dev/null || true
     kill -TERM "$load_pid" 2>/dev/null || true
     if ! wait "$load_pid"; then
         cat "$load_log"
@@ -3512,25 +3577,7 @@ EOF
     grep -q "other/errors: 0" "$load_log" || fail "load generator saw connection/other errors: $(cat "$load_log")"
     pass "Continuous traffic completed with zero errors during canary"
 
-    grep -qx "flagger-primary" "$sampler_log" \
-        || fail "public traffic never reached primary during canary"
-    grep -qx "flagger-canary" "$sampler_log" \
-        || fail "public traffic never reached canary during canary"
-    pass "Public traffic observed both primary and canary versions during weight shift"
-
-    local final_primary="" final_canary=""
-    for i in $(seq 1 60); do
-        final_primary=$(flagger_route_weight primary || true)
-        final_canary=$(flagger_route_weight canary || true)
-        if [ "$final_primary" = "100" ] && [ "$final_canary" = "0" ]; then
-            break
-        fi
-        sleep 1
-    done
-    [ "$final_primary" = "100" ] && [ "$final_canary" = "0" ] \
-        || fail "expected final route weights 100/0, got ${final_primary:-?}/${final_canary:-?}"
-    pass "Final route config weights returned to primary=100 canary=0"
-
+    wait_for_weights "Final weights after promotion" 100 0
     local final_phase final_weight
     final_phase=$(kubectl get canary "$canary_name" -n "$TEST_NS" -o jsonpath='{.status.phase}')
     final_weight=$(kubectl get canary "$canary_name" -n "$TEST_NS" -o jsonpath='{.status.canaryWeight}')
@@ -3545,15 +3592,18 @@ EOF
 
     local final_msg
     for i in $(seq 1 20); do
-        final_msg=$(curl -fsS --connect-timeout 5 --max-time 10 "https://$hostname/api/info" | jq -r '.message // empty') \
+        final_msg=$(curl -fsS --connect-timeout 5 --max-time 10 "https://$hostname/api/info" \
+            | jq -r '.message + " " + .hostname') \
             || fail "final public request failed"
-        [ "$final_msg" = "flagger-canary" ] \
-            || fail "final public response served $final_msg, expected flagger-canary"
+        [ "${final_msg%% *}" = "flagger-canary" ] \
+            || fail "final public response served '$final_msg', expected flagger-canary"
+        [[ "${final_msg#* }" == "${primary_name}-"* ]] \
+            || fail "final public response came from '${final_msg#* }', expected a ${primary_name}- pod"
     done
-    pass "All final public responses serve promoted canary version"
+    pass "All final public responses serve promoted canary version from primary pods"
 
     log "Cleaning up Flagger progressive delivery test..."
-    rm -f "$load_log" "$sampler_log"
+    rm -f "$load_log"
     kubectl delete canary "$canary_name" -n "$TEST_NS" --ignore-not-found --timeout=60s || true
     kubectl delete httproute "$canary_name" -n "$TEST_NS" --ignore-not-found
     kubectl delete deployment "$canary_name" "$primary_name" -n "$TEST_NS" --ignore-not-found
