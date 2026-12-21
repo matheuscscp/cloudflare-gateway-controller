@@ -365,5 +365,5 @@ another way, for example via `spec.tunnel.patches`.
 
 The Workload API source is read on every TLS handshake, so SVID and trust
 bundle rotations are picked up automatically. See
-[BackendTLSPolicy](BackendTLSPolicy.md) for configuring the expected SPIFFE
-identity of backend Services.
+[BackendTLSPolicy](BackendTLSPolicy.md) for configuring standard TLS or SPIFFE
+mTLS for backend Services.

@@ -62,6 +62,10 @@ func (r *GatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			handler.EnqueueRequestForOwner(mgr.GetScheme(), mgr.GetRESTMapper(), &gatewayv1.Gateway{}, handler.OnlyControllerOwner()),
 			builder.WithPredicates(predicates.Debug(apiv1.KindConfigMap,
 				predicate.ResourceVersionChangedPredicate{}))).
+		Watches(&corev1.ConfigMap{},
+			handler.EnqueueRequestsFromMapFunc(r.mapConfigMapToGateway),
+			builder.WithPredicates(predicates.Debug(apiv1.KindConfigMap,
+				predicate.ResourceVersionChangedPredicate{}))).
 
 		// Related resources.
 		Watches(&gatewayv1.GatewayClass{},
@@ -87,7 +91,7 @@ func (r *GatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&corev1.Service{},
 			handler.EnqueueRequestsFromMapFunc(r.mapServiceToGateway),
 			builder.WithPredicates(predicates.Debug(apiv1.KindService,
-				predicate.GenerationChangedPredicate{}))).
+				predicate.ResourceVersionChangedPredicate{}))).
 		Watches(&corev1.Namespace{},
 			handler.EnqueueRequestsFromMapFunc(r.mapNamespaceToGateway),
 			builder.WithPredicates(predicates.Debug(apiv1.KindNamespace,
@@ -288,6 +292,23 @@ func (r *GatewayReconciler) appendGatewaysForBackendService(
 	}
 }
 
+// appendGatewaysForPolicyTargets appends reconcile requests for Gateways whose
+// routes reference Services targeted by the BackendTLSPolicy.
+func (r *GatewayReconciler) appendGatewaysForPolicyTargets(
+	ctx context.Context,
+	policy *gatewayv1.BackendTLSPolicy,
+	seen map[types.NamespacedName]struct{},
+	requests *[]reconcile.Request,
+) {
+	for _, ref := range policy.Spec.TargetRefs {
+		if !backendTLSPolicyTargetIsService(ref) {
+			continue
+		}
+		indexKey := policy.Namespace + "/" + string(ref.Name)
+		r.appendGatewaysForBackendService(ctx, indexKey, seen, requests)
+	}
+}
+
 // mapBackendTLSPolicyToGateway maps a BackendTLSPolicy event to reconcile
 // requests for Gateways whose routes reference a Service targeted by the
 // policy.
@@ -299,14 +320,49 @@ func (r *GatewayReconciler) mapBackendTLSPolicyToGateway(ctx context.Context, ob
 
 	seen := make(map[types.NamespacedName]struct{})
 	var requests []reconcile.Request
-	for _, ref := range policy.Spec.TargetRefs {
-		if !backendTLSPolicyTargetIsService(ref) {
+	r.appendGatewaysForPolicyTargets(ctx, policy, seen, &requests)
+	return requests
+}
+
+// mapConfigMapToGateway maps a ConfigMap event to reconcile requests for
+// Gateways whose BackendTLSPolicies reference the ConfigMap as a CA source.
+func (r *GatewayReconciler) mapConfigMapToGateway(ctx context.Context, obj client.Object) []reconcile.Request {
+	cm, ok := obj.(*corev1.ConfigMap)
+	if !ok {
+		return nil
+	}
+
+	var policies gatewayv1.BackendTLSPolicyList
+	if err := r.List(ctx, &policies, client.InNamespace(cm.Namespace)); err != nil {
+		log.FromContext(ctx).Error(err, "failed to list BackendTLSPolicies for ConfigMap",
+			"configmap", cm.Namespace+"/"+cm.Name)
+		return nil
+	}
+
+	seen := make(map[types.NamespacedName]struct{})
+	var requests []reconcile.Request
+	for i := range policies.Items {
+		policy := &policies.Items[i]
+		if !backendTLSPolicyReferencesConfigMap(policy, cm.Name) {
 			continue
 		}
-		indexKey := policy.Namespace + "/" + string(ref.Name)
-		r.appendGatewaysForBackendService(ctx, indexKey, seen, &requests)
+		r.appendGatewaysForPolicyTargets(ctx, policy, seen, &requests)
 	}
 	return requests
+}
+
+// backendTLSPolicyReferencesConfigMap reports whether the policy references
+// the given ConfigMap in validation.caCertificateRefs.
+func backendTLSPolicyReferencesConfigMap(policy *gatewayv1.BackendTLSPolicy, configMapName string) bool {
+	for _, ref := range policy.Spec.Validation.CACertificateRefs {
+		group := string(ref.Group)
+		if (group == "" || group == apiv1.GroupCore) &&
+			string(ref.Kind) == apiv1.KindConfigMap &&
+			string(ref.Name) == configMapName {
+			return true
+		}
+	}
+	return false
 }
 
 // mapServiceToGateway maps a Service event to reconcile requests for Gateways

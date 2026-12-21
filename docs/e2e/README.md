@@ -547,6 +547,43 @@ port, and runs all five `podcli check` subcommands through the Cloudflare tunnel
 9. Run `podcli check ws` against `wss://<hostname>/ws/echo`.
 10. Delete `GRPCRoute`, uninstall podinfo Helm release, delete `Gateway`.
 
+## test_standard_tls_external_name
+
+Exposes two HTTPS URLs through Cloudflare edge on the same Gateway: an origin
+URL backed by a test HTTP server, and a second URL backed by an `ExternalName`
+Service pointing to the origin hostname. A standard TLS `BackendTLSPolicy`
+using the system trust store connects the second route to the first HTTPS URL.
+An external observer compares the two HTTPS URL responses and verifies they
+return identical content from the origin backend.
+
+**Resources created:**
+- `Gateway` with bare Secret (no CGP)
+- `Deployment` and `Service` for the origin test server
+- `Service` of type `ExternalName` pointing to the origin hostname
+- `BackendTLSPolicy` with `wellKnownCACertificates: System` and `hostname` set
+  to the origin hostname
+- `HTTPRoute` for the origin URL and `HTTPRoute` for the ExternalName URL
+
+**Cloudflare resources:** 1 tunnel, 2 DNS CNAME records.
+
+**Pass criteria:**
+- Both HTTPS URLs are reachable through the Cloudflare edge.
+- Both responses are byte-for-byte identical.
+- Both responses report the origin hostname in their JSON `host` field,
+  confirming the ExternalName route used the policy hostname and did not loop
+  back to the second URL.
+
+**Steps:**
+
+1. Deploy the origin test server and Service; wait for rollout.
+2. Create the Gateway; wait for Programmed.
+3. Create the ExternalName Service, both HTTPRoutes, and the standard TLS
+   `BackendTLSPolicy`; wait for both CNAMEs and HTTPS endpoints.
+4. Fetch both URLs from outside the cluster and compare responses byte-for-byte.
+5. Verify both responses contain the origin hostname in the JSON `host` field.
+6. Delete routes, policy, ExternalName Service, Gateway, origin Deployment, and
+   origin Service.
+
 ## test_spiffe_mtls
 
 Installs [SPIRE](https://spiffe.io) with the SPIFFE CSI driver and

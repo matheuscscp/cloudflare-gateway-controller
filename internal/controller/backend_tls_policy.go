@@ -5,7 +5,9 @@ package controller
 
 import (
 	"context"
+	"crypto/x509"
 	"fmt"
+	"strings"
 
 	cryptov1 "github.com/fluxcd/pkg/apis/crypto/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -16,10 +18,19 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	apiv1 "github.com/matheuscscp/cloudflare-gateway-controller/api/v1"
+	"github.com/matheuscscp/cloudflare-gateway-controller/internal/proxy"
 )
 
-// resolveBackendSPIFFEIDs returns the expected SPIFFE IDs for a Service port
-// from its BackendTLSPolicy, if any. The returned slice is nil when no
+// resolvedBackendTLS holds the proxy TLS configuration resolved from a
+// BackendTLSPolicy. Exactly one of spiffeIDs or standard is set when a policy
+// is selected.
+type resolvedBackendTLS struct {
+	spiffeIDs []string
+	standard  *proxy.BackendTLS
+}
+
+// resolveBackendTLS returns the TLS configuration for a Service port from its
+// BackendTLSPolicy, if any. The returned value is nil when no
 // BackendTLSPolicy targets the Service port.
 //
 // A policy targetRef without a sectionName targets the whole Service and
@@ -29,7 +40,7 @@ import (
 // precedence over one targeting the whole Service; policies targeting the same
 // target and section follow Gateway API precedence (oldest first, then
 // namespace/name).
-func resolveBackendSPIFFEIDs(ctx context.Context, r client.Reader, namespace, serviceName string, port int32) ([]string, error) {
+func resolveBackendTLS(ctx context.Context, r client.Reader, namespace, serviceName string, port int32) (*resolvedBackendTLS, error) {
 	var policies gatewayv1.BackendTLSPolicyList
 	if err := r.List(ctx, &policies, client.InNamespace(namespace)); err != nil {
 		return nil, fmt.Errorf("listing BackendTLSPolicies in namespace %q: %w", namespace, err)
@@ -103,11 +114,11 @@ func resolveBackendSPIFFEIDs(ctx context.Context, r client.Reader, namespace, se
 		return nil, nil
 	}
 
-	spiffeIDs, err := backendTLSPolicySPIFFEIDs(selected)
+	resolved, err := resolveBackendTLSPolicy(ctx, r, selected)
 	if err != nil {
 		return nil, fmt.Errorf("BackendTLSPolicy %s/%s: %w", selected.Namespace, selected.Name, err)
 	}
-	return spiffeIDs, nil
+	return resolved, nil
 }
 
 // backendTLSPolicyTargetsService reports whether the policy targetRef selects
@@ -134,6 +145,129 @@ func backendTLSPolicyPrecedes(a, b *gatewayv1.BackendTLSPolicy) bool {
 		return a.CreationTimestamp.Time.Before(b.CreationTimestamp.Time)
 	}
 	return a.Namespace+"/"+a.Name < b.Namespace+"/"+b.Name
+}
+
+// resolveBackendTLSPolicy validates the selected policy and returns either
+// SPIFFE mTLS IDs or standard TLS settings.
+func resolveBackendTLSPolicy(ctx context.Context, r client.Reader, policy *gatewayv1.BackendTLSPolicy) (*resolvedBackendTLS, error) {
+	v := policy.Spec.Validation
+	if len(v.CACertificateRefs) > 0 {
+		if v.WellKnownCACertificates != nil && *v.WellKnownCACertificates != "" {
+			return nil, reconcile.TerminalError(fmt.Errorf(
+				"validation.caCertificateRefs and validation.wellKnownCACertificates are mutually exclusive"))
+		}
+		standardTLS, err := standardBackendTLSConfig(v)
+		if err != nil {
+			return nil, err
+		}
+		caCert, err := loadBackendTLSCA(ctx, r, policy.Namespace, v.CACertificateRefs)
+		if err != nil {
+			return nil, err
+		}
+		standardTLS.CACertificate = caCert
+		return &resolvedBackendTLS{standard: standardTLS}, nil
+	}
+
+	if v.WellKnownCACertificates == nil || *v.WellKnownCACertificates == "" {
+		return nil, reconcile.TerminalError(fmt.Errorf(
+			"validation must specify either validation.caCertificateRefs or validation.wellKnownCACertificates"))
+	}
+
+	switch *v.WellKnownCACertificates {
+	case apiv1.WellKnownCACertificatesSPIFFE:
+		spiffeIDs, err := backendTLSPolicySPIFFEIDs(policy)
+		if err != nil {
+			return nil, err
+		}
+		return &resolvedBackendTLS{spiffeIDs: spiffeIDs}, nil
+	case gatewayv1.WellKnownCACertificatesSystem:
+		standardTLS, err := standardBackendTLSConfig(v)
+		if err != nil {
+			return nil, err
+		}
+		return &resolvedBackendTLS{standard: standardTLS}, nil
+	default:
+		return nil, reconcile.TerminalError(fmt.Errorf(
+			"validation.wellKnownCACertificates %q is not supported; supported values are %q and %q",
+			*v.WellKnownCACertificates, gatewayv1.WellKnownCACertificatesSystem, apiv1.WellKnownCACertificatesSPIFFE))
+	}
+}
+
+// standardBackendTLSConfig converts standard Gateway API BackendTLSPolicy
+// validation fields into proxyBackendTLS settings.
+func standardBackendTLSConfig(v gatewayv1.BackendTLSPolicyValidation) (*proxy.BackendTLS, error) {
+	hostname := string(v.Hostname)
+	if hostname == "" {
+		return nil, reconcile.TerminalError(fmt.Errorf("validation.hostname is required for standard TLS"))
+	}
+	standardTLS := &proxy.BackendTLS{Hostname: hostname}
+	for i, san := range v.SubjectAltNames {
+		switch san.Type {
+		case gatewayv1.HostnameSubjectAltNameType:
+			if san.Hostname == "" {
+				return nil, reconcile.TerminalError(fmt.Errorf(
+					"validation.subjectAltNames[%d].hostname is required", i))
+			}
+			standardTLS.SubjectAltNames = append(standardTLS.SubjectAltNames, proxy.BackendTLSSAN{
+				Type:     proxy.BackendTLSSANTypeHostname,
+				Hostname: string(san.Hostname),
+			})
+		case gatewayv1.URISubjectAltNameType:
+			if san.URI == "" {
+				return nil, reconcile.TerminalError(fmt.Errorf(
+					"validation.subjectAltNames[%d].uri is required", i))
+			}
+			standardTLS.SubjectAltNames = append(standardTLS.SubjectAltNames, proxy.BackendTLSSAN{
+				Type: proxy.BackendTLSSANTypeURI,
+				URI:  string(san.URI),
+			})
+		default:
+			return nil, reconcile.TerminalError(fmt.Errorf(
+				"validation.subjectAltNames[%d].type %q is not supported", i, san.Type))
+		}
+	}
+	return standardTLS, nil
+}
+
+// loadBackendTLSCA reads the PEM CA bundle from the referenced ConfigMaps.
+// Each referenced ConfigMap must be in the policy namespace, be of kind
+// ConfigMap, and contain a non-empty ca.crt key.
+func loadBackendTLSCA(ctx context.Context, r client.Reader, namespace string, refs []gatewayv1.LocalObjectReference) (string, error) {
+	caBundles := make([]string, 0, len(refs))
+	for i, ref := range refs {
+		group := string(ref.Group)
+		if group != "" && group != apiv1.GroupCore {
+			return "", reconcile.TerminalError(fmt.Errorf(
+				"validation.caCertificateRefs[%d]: unsupported group %q; only core ConfigMap is supported", i, ref.Group))
+		}
+		if string(ref.Kind) != apiv1.KindConfigMap {
+			return "", reconcile.TerminalError(fmt.Errorf(
+				"validation.caCertificateRefs[%d]: unsupported kind %q; only core ConfigMap is supported", i, ref.Kind))
+		}
+		var cm corev1.ConfigMap
+		if err := r.Get(ctx, types.NamespacedName{Namespace: namespace, Name: string(ref.Name)}, &cm); err != nil {
+			if apierrors.IsNotFound(err) {
+				return "", reconcile.TerminalError(fmt.Errorf(
+					"validation.caCertificateRefs[%d]: ConfigMap %s/%s not found", i, namespace, ref.Name))
+			}
+			return "", fmt.Errorf("getting CA ConfigMap %s/%s: %w", namespace, ref.Name, err)
+		}
+		ca := cm.Data["ca.crt"]
+		if strings.TrimSpace(ca) == "" {
+			return "", reconcile.TerminalError(fmt.Errorf(
+				"validation.caCertificateRefs[%d]: ConfigMap %s/%s does not contain a non-empty ca.crt key",
+				i, namespace, ref.Name))
+		}
+		caBundles = append(caBundles, ca)
+	}
+
+	bundle := strings.Join(caBundles, "\n")
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM([]byte(bundle)) {
+		return "", reconcile.TerminalError(fmt.Errorf(
+			"validation.caCertificateRefs: CA bundle does not contain any valid PEM certificates"))
+	}
+	return bundle, nil
 }
 
 // backendTLSPolicySPIFFEIDs validates a BackendTLSPolicy for SPIFFE mTLS and

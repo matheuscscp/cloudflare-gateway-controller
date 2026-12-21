@@ -7,6 +7,8 @@ import (
 	"context"
 	"fmt"
 
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -250,16 +252,35 @@ func resolveBackend(ctx context.Context, r client.Reader, routeKind, routeNamesp
 	if ref.Weight != nil {
 		weight = *ref.Weight
 	}
-	spiffeIDs, err := resolveBackendSPIFFEIDs(ctx, r, ns, string(ref.Name), port)
+	backendTLS, err := resolveBackendTLS(ctx, r, ns, string(ref.Name), port)
 	if err != nil {
 		return nil, "", err
 	}
-	scheme := "http"
-	if len(spiffeIDs) > 0 {
-		scheme = "https"
+	backend := &proxy.Backend{
+		Weight: weight,
 	}
-	service := fmt.Sprintf("%s://%s.%s.svc.cluster.local:%d", scheme, string(ref.Name), ns, port)
-	return &proxy.Backend{Service: service, Weight: weight, SPIFFEIDs: spiffeIDs}, "", nil
+	scheme := "http"
+	if backendTLS != nil {
+		scheme = "https"
+		backend.SPIFFEIDs = backendTLS.spiffeIDs
+		backend.TLS = backendTLS.standard
+	}
+	if backend.TLS != nil {
+		var svc corev1.Service
+		if err := r.Get(ctx, types.NamespacedName{Namespace: ns, Name: string(ref.Name)}, &svc); err != nil {
+			if !apierrors.IsNotFound(err) {
+				return nil, "", fmt.Errorf("getting Service %s/%s for ExternalName backend: %w", ns, ref.Name, err)
+			}
+		} else if svc.Spec.Type == corev1.ServiceTypeExternalName {
+			// ExternalName Services point at an external hostname. Use the
+			// BackendTLSPolicy hostname as the outbound Host header so the
+			// external endpoint receives its virtual host (matching SNI)
+			// rather than the downstream route hostname.
+			backend.HostHeader = backend.TLS.Hostname
+		}
+	}
+	backend.Service = fmt.Sprintf("%s://%s.%s.svc.cluster.local:%d", scheme, string(ref.Name), ns, port)
+	return backend, "", nil
 }
 
 // buildSessionPersistence converts a Gateway API SessionPersistence spec into

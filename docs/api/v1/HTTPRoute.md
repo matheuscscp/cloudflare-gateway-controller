@@ -59,8 +59,8 @@ The following fields are not supported and must not be set:
   Without one, the HTTPRoute is accepted but the condition
   `ResolvedRefs=False/RefNotPermitted` is set.
 - A [BackendTLSPolicy](BackendTLSPolicy.md) targeting a backend Service
-  switches connections to that backend to HTTPS with SPIFFE mTLS and the
-  policy's expected SPIFFE IDs.
+  switches connections to that backend to HTTPS with standard TLS or SPIFFE
+  mTLS according to the policy validation configuration.
 
 ### Match rules
 
