@@ -127,6 +127,7 @@ jobs:
           - test_rotate_gateway_token
           - test_watch_gateway_token
           - test_podinfo
+          - test_standard_tls_external_name
           - test_spiffe_mtls
     steps:
       - name: Checkout

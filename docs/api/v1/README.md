@@ -20,8 +20,8 @@ annotations, and conditions.
 - [GRPCRoute](GRPCRoute.md) — Routes gRPC traffic to backend Services by
   hostname. Supports traffic splitting, session persistence, DNS CNAME
   management, and SPIFFE mTLS via BackendTLSPolicy.
-- [BackendTLSPolicy](BackendTLSPolicy.md) — Configures SPIFFE mTLS with an
-  explicit expected backend SPIFFE ID for a backend Service.
+- [BackendTLSPolicy](BackendTLSPolicy.md) — Configures standard TLS or SPIFFE
+  mTLS with an explicit expected backend identity for a backend Service.
 
 ## Custom resources
 

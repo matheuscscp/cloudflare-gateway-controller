@@ -2804,6 +2804,189 @@ EOF
         || fail "pi-gw still exists"
 }
 
+test_standard_tls_external_name() {
+    local suffix="${TS: -6}"
+    local origin_hostname="ext-origin-${suffix}.${TEST_TRAFFIC_ZONE_NAME}"
+    local external_hostname="ext-proxy-${suffix}.${TEST_TRAFFIC_ZONE_NAME}"
+    local gw_name="ext-gw"
+
+    log "Deploying origin backend for ExternalName test..."
+    kubectl apply -f - <<EOF
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ext-origin
+  namespace: $TEST_NS
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ext-origin
+  template:
+    metadata:
+      labels:
+        app: ext-origin
+    spec:
+      containers:
+      - name: server
+        image: $IMAGE
+        args: ["test", "serve"]
+        env:
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        ports:
+        - containerPort: 8080
+        readinessProbe:
+          httpGet:
+            path: /_healthz
+            port: 8080
+          initialDelaySeconds: 1
+          periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ext-origin
+  namespace: $TEST_NS
+spec:
+  selector:
+    app: ext-origin
+  ports:
+  - port: 80
+    targetPort: 8080
+    protocol: TCP
+EOF
+
+    log "Waiting for ext-origin rollout..."
+    kubectl rollout status deployment/ext-origin -n "$TEST_NS" --timeout=120s \
+        || fail "ext-origin deployment did not become ready"
+    pass "ext-origin deployment ready"
+
+    log "Creating Gateway '$gw_name' (bare Secret)..."
+    kubectl apply -f - <<EOF
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: $gw_name
+  namespace: $TEST_NS
+spec:
+  gatewayClassName: cloudflare
+  listeners:
+  - name: https
+    protocol: HTTPS
+    port: 443
+EOF
+
+    retry 60 5 kubectl wait "gateway/$gw_name" -n "$TEST_NS" \
+        --for=condition=Programmed --timeout=5s \
+        || fail "$gw_name did not become Programmed"
+    pass "$gw_name is Programmed"
+
+    log "Creating origin route, ExternalName route, and standard TLS BackendTLSPolicy..."
+    kubectl apply -f - <<EOF
+apiVersion: v1
+kind: Service
+metadata:
+  name: ext-origin-external
+  namespace: $TEST_NS
+spec:
+  type: ExternalName
+  externalName: $origin_hostname
+  ports:
+  - name: https
+    port: 443
+    protocol: TCP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: ext-origin-external
+  namespace: $TEST_NS
+spec:
+  targetRefs:
+  - group: ""
+    kind: Service
+    name: ext-origin-external
+  validation:
+    hostname: $origin_hostname
+    wellKnownCACertificates: System
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ext-origin-route
+  namespace: $TEST_NS
+spec:
+  parentRefs:
+  - name: $gw_name
+  hostnames:
+  - "$origin_hostname"
+  rules:
+  - backendRefs:
+    - name: ext-origin
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ext-proxy-route
+  namespace: $TEST_NS
+spec:
+  parentRefs:
+  - name: $gw_name
+  hostnames:
+  - "$external_hostname"
+  rules:
+  - backendRefs:
+    - name: ext-origin-external
+      port: 443
+EOF
+
+    wait_for_cname "$origin_hostname" "$TEST_TRAFFIC_ZONE_NAME"
+    wait_for_cname "$external_hostname" "$TEST_TRAFFIC_ZONE_NAME"
+    wait_for_https "https://$origin_hostname/"
+    wait_for_https "https://$external_hostname/"
+
+    log "Comparing responses from both HTTPS URLs..."
+    local origin_body external_body
+    origin_body=$(mktemp)
+    external_body=$(mktemp)
+    check_external_name_content() {
+        curl -fsS --connect-timeout 5 --max-time 10 "https://$origin_hostname/" -o "$origin_body"
+        curl -fsS --connect-timeout 5 --max-time 10 "https://$external_hostname/" -o "$external_body"
+        cmp -s "$origin_body" "$external_body"
+    }
+    retry 10 3 check_external_name_content \
+        || {
+            rm -f "$origin_body" "$external_body"
+            fail "HTTPS URLs returned different content"
+        }
+    jq -e --arg host "$origin_hostname" '.host == $host' "$origin_body" >/dev/null \
+        || {
+            rm -f "$origin_body" "$external_body"
+            fail "origin URL response did not contain host $origin_hostname"
+        }
+    jq -e --arg host "$origin_hostname" '.host == $host' "$external_body" >/dev/null \
+        || {
+            rm -f "$origin_body" "$external_body"
+            fail "ExternalName URL response did not contain host $origin_hostname"
+        }
+    rm -f "$origin_body" "$external_body"
+    pass "Both HTTPS URLs returned identical content from the origin backend"
+
+    log "Cleaning up standard TLS ExternalName test..."
+    kubectl delete httproute ext-proxy-route ext-origin-route -n "$TEST_NS" --ignore-not-found
+    kubectl delete backendtlspolicy ext-origin-external -n "$TEST_NS" --ignore-not-found
+    kubectl delete service ext-origin-external -n "$TEST_NS" --ignore-not-found
+    kubectl delete gateway "$gw_name" -n "$TEST_NS"
+    retry 60 3 bash -c "! kubectl get gateway '$gw_name' -n '$TEST_NS' 2>/dev/null" \
+        || fail "$gw_name still exists"
+    kubectl delete deployment ext-origin -n "$TEST_NS" --ignore-not-found
+    kubectl delete service ext-origin -n "$TEST_NS" --ignore-not-found
+}
+
 test_spiffe_mtls() {
     local hostname="spiffe-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
     local gw_name="spiffe-gw"
@@ -3031,4 +3214,5 @@ run_tests \
     test_rotate_gateway_token \
     test_watch_gateway_token \
     test_podinfo \
+    test_standard_tls_external_name \
     test_spiffe_mtls

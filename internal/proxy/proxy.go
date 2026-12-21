@@ -6,6 +6,7 @@ package proxy
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"log"
 	"math/rand/v2"
@@ -72,8 +73,8 @@ type Proxy struct {
 	// configured.
 	spiffeSource mtls.Source
 
-	spiffeTransportsMu sync.Mutex
-	spiffeTransports   map[spiffeTransportKey]*http.Transport
+	tlsTransportsMu sync.Mutex
+	tlsTransports   map[tlsTransportKey]*http.Transport
 }
 
 // Option configures a Proxy.
@@ -96,8 +97,8 @@ func NewProxy(zlog *zerolog.Logger, opts ...Option) *Proxy {
 		errorLog = log.New(zlog, "", 0)
 	}
 	p := &Proxy{
-		errorLog:         errorLog,
-		spiffeTransports: make(map[spiffeTransportKey]*http.Transport),
+		errorLog:      errorLog,
+		tlsTransports: make(map[tlsTransportKey]*http.Transport),
 	}
 	for _, opt := range opts {
 		opt(p)
@@ -140,12 +141,12 @@ func (p *Proxy) StartHealthServer(ctx context.Context, addr string, cloudflaredH
 func (p *Proxy) SetConfig(cfg *Config) {
 	p.config.Store(cfg)
 
-	// Configuration may have changed backend SPIFFE IDs or protocols. Drop
-	// cached SPIFFE transports so stale TLS settings cannot be reused.
-	p.spiffeTransportsMu.Lock()
-	old := p.spiffeTransports
-	p.spiffeTransports = make(map[spiffeTransportKey]*http.Transport)
-	p.spiffeTransportsMu.Unlock()
+	// Configuration may have changed backend TLS settings or protocols. Drop
+	// cached TLS transports so stale settings cannot be reused.
+	p.tlsTransportsMu.Lock()
+	old := p.tlsTransports
+	p.tlsTransports = make(map[tlsTransportKey]*http.Transport)
+	p.tlsTransportsMu.Unlock()
 	for _, tr := range old {
 		tr.CloseIdleConnections()
 	}
@@ -226,6 +227,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			pr.SetXForwarded()
 			pr.Out.URL.Scheme = backend.serviceURL.Scheme
 			pr.Out.URL.Host = backend.serviceURL.Host
+			if backend.HostHeader != "" {
+				pr.Out.Host = backend.HostHeader
+			}
 		},
 		Transport: rt,
 		ErrorLog:  p.errorLog,
@@ -257,6 +261,9 @@ func (p *Proxy) RoundTrip(r *http.Request) (*http.Response, error) {
 
 	r.URL.Scheme = backend.serviceURL.Scheme
 	r.URL.Host = backend.serviceURL.Host
+	if backend.HostHeader != "" {
+		r.Host = backend.HostHeader
+	}
 	rt, err := p.transportFor(route, backend)
 	if err != nil {
 		return nil, err
@@ -284,49 +291,128 @@ func transportForRoute(route *Route) http.RoundTripper {
 	return noKeepAliveTransport
 }
 
-type spiffeTransportKey struct {
-	protocol  string
-	spiffeIDs string
+type tlsTransportKey struct {
+	protocol    string
+	spiffeIDs   string
+	hostname    string
+	caCert      string
+	subjectAlts string
 }
 
-// transportFor returns the HTTP transport for a backend. Backends with an
-// expected SPIFFE ID use SPIFFE mTLS built from the Workload API source;
-// other backends use the plain transport for the route protocol.
+// transportFor returns the HTTP transport for a backend. Backends with SPIFFE
+// IDs or standard TLS settings use TLS; other backends use the plain transport
+// for the route protocol.
 func (p *Proxy) transportFor(route *Route, backend *Backend) (http.RoundTripper, error) {
-	if len(backend.SPIFFEIDs) == 0 {
+	if len(backend.SPIFFEIDs) == 0 && backend.TLS == nil {
 		return transportForRoute(route), nil
 	}
 
-	key := spiffeTransportKey{
-		protocol:  route.Protocol,
-		spiffeIDs: strings.Join(backend.SPIFFEIDs, "\x00"),
+	key := tlsTransportKey{protocol: route.Protocol}
+	if len(backend.SPIFFEIDs) > 0 {
+		key.spiffeIDs = strings.Join(backend.SPIFFEIDs, "\x00")
+	} else {
+		key.hostname = backend.TLS.Hostname
+		key.caCert = backend.TLS.CACertificate
+		sans := make([]string, 0, len(backend.TLS.SubjectAltNames))
+		for _, san := range backend.TLS.SubjectAltNames {
+			sans = append(sans, san.Type+"\x00"+san.Hostname+"\x00"+san.URI)
+		}
+		key.subjectAlts = strings.Join(sans, "\x00")
 	}
-	p.spiffeTransportsMu.Lock()
-	defer p.spiffeTransportsMu.Unlock()
-	if tr, ok := p.spiffeTransports[key]; ok {
+	p.tlsTransportsMu.Lock()
+	defer p.tlsTransportsMu.Unlock()
+	if tr, ok := p.tlsTransports[key]; ok {
 		return tr, nil
 	}
 
-	if p.spiffeSource == nil {
-		return nil, fmt.Errorf("backend %s requires SPIFFE mTLS but SPIFFE Workload API is not configured", backend.Service)
+	grpc := route.Protocol == ProtocolGRPC
+	if len(backend.SPIFFEIDs) > 0 {
+		if p.spiffeSource == nil {
+			return nil, fmt.Errorf("backend %s requires SPIFFE mTLS but SPIFFE Workload API is not configured", backend.Service)
+		}
+		tlsConfig, err := spiffe.BuildTLSConfig(p.spiffeSource, backend.SPIFFEIDs...)
+		if err != nil {
+			return nil, fmt.Errorf("building SPIFFE TLS config for backend %s: %w", backend.Service, err)
+		}
+		tr := newTLSTransport(tlsConfig, grpc, true)
+		p.tlsTransports[key] = tr
+		return tr, nil
 	}
-	tlsConfig, err := spiffe.BuildTLSConfig(p.spiffeSource, backend.SPIFFEIDs...)
+
+	tlsConfig, err := buildStandardTLSConfig(backend.TLS)
 	if err != nil {
-		return nil, fmt.Errorf("building SPIFFE TLS config for backend %s: %w", backend.Service, err)
+		return nil, fmt.Errorf("building TLS config for backend %s: %w", backend.Service, err)
 	}
-	tr := newSPIFFETransport(tlsConfig, route.Protocol == ProtocolGRPC)
-	p.spiffeTransports[key] = tr
+	tr := newTLSTransport(tlsConfig, grpc, false)
+	p.tlsTransports[key] = tr
 	return tr, nil
 }
 
-// newSPIFFETransport creates an HTTP transport that performs SPIFFE mTLS.
-// Verification is done by tlsConfig's VerifyPeerCertificate callback, which
-// validates the peer certificate chain against the SPIFFE trust bundle and
-// authorizes the expected SPIFFE IDs. A custom DialTLSContext is used so the
-// TLS handshake does not receive the backend hostname as SNI; SPIFFE identity
-// replaces hostname verification.
-func newSPIFFETransport(tlsConfig *tls.Config, grpc bool) *http.Transport {
-	tlsConfig.ServerName = ""
+// buildStandardTLSConfig builds a standard TLS client configuration for a
+// backend. Hostname is used for SNI and certificate hostname verification. If
+// SubjectAltNames are configured, the certificate chain is verified against
+// the CA roots and the leaf certificate must match at least one SAN instead of
+// Hostname.
+func buildStandardTLSConfig(backendTLS *BackendTLS) (*tls.Config, error) {
+	roots, err := parseCACertPool(backendTLS.CACertificate)
+	if err != nil {
+		return nil, err
+	}
+	cfg := &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		ServerName: backendTLS.Hostname,
+		RootCAs:    roots,
+	}
+	if len(backendTLS.SubjectAltNames) == 0 {
+		return cfg, nil
+	}
+
+	sans := make([]BackendTLSSAN, len(backendTLS.SubjectAltNames))
+	copy(sans, backendTLS.SubjectAltNames)
+	cfg.InsecureSkipVerify = true //nolint:gosec // certificate chain and SANs are verified by VerifyConnection
+	cfg.VerifyConnection = func(state tls.ConnectionState) error {
+		if len(state.PeerCertificates) == 0 {
+			return fmt.Errorf("backend presented no certificates")
+		}
+		leaf := state.PeerCertificates[0]
+		intermediates := x509.NewCertPool()
+		for _, cert := range state.PeerCertificates[1:] {
+			intermediates.AddCert(cert)
+		}
+		if _, err := leaf.Verify(x509.VerifyOptions{
+			Roots:         roots,
+			Intermediates: intermediates,
+			KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		}); err != nil {
+			return fmt.Errorf("verifying backend certificate chain: %w", err)
+		}
+		for _, san := range sans {
+			switch san.Type {
+			case BackendTLSSANTypeHostname:
+				if err := leaf.VerifyHostname(san.Hostname); err == nil {
+					return nil
+				}
+			case BackendTLSSANTypeURI:
+				for _, uri := range leaf.URIs {
+					if uri.String() == san.URI {
+						return nil
+					}
+				}
+			}
+		}
+		return fmt.Errorf("backend certificate does not match any configured subjectAltNames")
+	}
+	return cfg, nil
+}
+
+// newTLSTransport creates an HTTP transport that performs TLS with the given
+// configuration. When suppressSNI is true, a custom dialer is used so the
+// backend hostname is not sent as SNI (used for SPIFFE, where identity
+// verification replaces hostname verification).
+func newTLSTransport(tlsConfig *tls.Config, grpc, suppressSNI bool) *http.Transport {
+	if suppressSNI {
+		tlsConfig.ServerName = ""
+	}
 	protocols := new(http.Protocols)
 	if grpc {
 		protocols.SetHTTP2(true)
@@ -340,16 +426,16 @@ func newSPIFFETransport(tlsConfig *tls.Config, grpc bool) *http.Transport {
 		Protocols:         protocols,
 		DisableKeepAlives: !grpc,
 	}
-	tr.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
-		if err != nil {
-			return nil, err
+	if suppressSNI {
+		tr.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+			if err != nil {
+				return nil, err
+			}
+			cfg := tr.TLSClientConfig.Clone()
+			cfg.ServerName = ""
+			return tls.Client(conn, cfg), nil
 		}
-		cfg := tr.TLSClientConfig.Clone()
-		// SPIFFE authentication replaces hostname verification; do not send
-		// the backend hostname as SNI.
-		cfg.ServerName = ""
-		return tls.Client(conn, cfg), nil
 	}
 	return tr
 }
