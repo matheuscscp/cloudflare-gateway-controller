@@ -17,9 +17,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cloudflare/cloudflared/bootstrap"
 	cfdclient "github.com/cloudflare/cloudflared/client"
 	"github.com/cloudflare/cloudflared/config"
 	"github.com/cloudflare/cloudflared/connection"
+	"github.com/cloudflare/cloudflared/credentials"
 	"github.com/cloudflare/cloudflared/edgediscovery/allregions"
 	"github.com/cloudflare/cloudflared/features"
 	"github.com/cloudflare/cloudflared/ingress"
@@ -270,6 +272,10 @@ func RunTunnel(ctx context.Context, handler http.Handler, rt http.RoundTripper, 
 	startHealthServer(ctx, cfdmetrics.NewReadyServer(connectorID, tracker))
 
 	// Tunnel config.
+	tunnelAPIURL := bootstrap.GlobalBaseURL
+	if creds.Endpoint == credentials.FedEndpoint {
+		tunnelAPIURL = bootstrap.FedBaseURL
+	}
 	tunnelConfig := &supervisor.TunnelConfig{
 		ClientConfig:                        clientConfig,
 		GracePeriod:                         30 * time.Second,
@@ -281,6 +287,8 @@ func RunTunnel(ctx context.Context, handler http.Handler, rt http.RoundTripper, 
 		Observer:                            observer,
 		ReportedVersion:                     version,
 		Retries:                             5,
+		BootstrapBackoffRetries:             5,
+		TunnelAPIURL:                        tunnelAPIURL,
 		MaxEdgeAddrRetries:                  8,
 		NamedTunnel:                         namedTunnel,
 		ProtocolSelector:                    protocolSelector,
@@ -311,7 +319,7 @@ func RunTunnel(ctx context.Context, handler http.Handler, rt http.RoundTripper, 
 	}
 
 	connectedSignal := signal.New(make(chan struct{}))
-	return supervisor.StartTunnelDaemon(ctx, tunnelConfig, wrapper, connectedSignal, graceShutdownC)
+	return supervisor.StartTunnelDaemon(ctx, tunnelConfig, wrapper, connectedSignal, graceShutdownC, nil)
 }
 
 func parseTunnelToken(tokenStr string) (*connection.TunnelToken, error) {
