@@ -62,7 +62,7 @@ func (r *GatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			handler.EnqueueRequestForOwner(mgr.GetScheme(), mgr.GetRESTMapper(), &gatewayv1.Gateway{}, handler.OnlyControllerOwner()),
 			builder.WithPredicates(predicates.Debug(apiv1.KindConfigMap,
 				predicate.ResourceVersionChangedPredicate{}))).
-		Watches(&corev1.ConfigMap{},
+		WatchesMetadata(&corev1.ConfigMap{},
 			handler.EnqueueRequestsFromMapFunc(r.mapConfigMapToGateway),
 			builder.WithPredicates(predicates.Debug(apiv1.KindConfigMap,
 				predicate.ResourceVersionChangedPredicate{}))).
@@ -327,15 +327,12 @@ func (r *GatewayReconciler) mapBackendTLSPolicyToGateway(ctx context.Context, ob
 // mapConfigMapToGateway maps a ConfigMap event to reconcile requests for
 // Gateways whose BackendTLSPolicies reference the ConfigMap as a CA source.
 func (r *GatewayReconciler) mapConfigMapToGateway(ctx context.Context, obj client.Object) []reconcile.Request {
-	cm, ok := obj.(*corev1.ConfigMap)
-	if !ok {
-		return nil
-	}
+	namespace, name := obj.GetNamespace(), obj.GetName()
 
 	var policies gatewayv1.BackendTLSPolicyList
-	if err := r.List(ctx, &policies, client.InNamespace(cm.Namespace)); err != nil {
+	if err := r.List(ctx, &policies, client.InNamespace(namespace)); err != nil {
 		log.FromContext(ctx).Error(err, "failed to list BackendTLSPolicies for ConfigMap",
-			"configmap", cm.Namespace+"/"+cm.Name)
+			"configmap", namespace+"/"+name)
 		return nil
 	}
 
@@ -343,7 +340,7 @@ func (r *GatewayReconciler) mapConfigMapToGateway(ctx context.Context, obj clien
 	var requests []reconcile.Request
 	for i := range policies.Items {
 		policy := &policies.Items[i]
-		if !backendTLSPolicyReferencesConfigMap(policy, cm.Name) {
+		if !backendTLSPolicyReferencesConfigMap(policy, name) {
 			continue
 		}
 		r.appendGatewaysForPolicyTargets(ctx, policy, seen, &requests)
