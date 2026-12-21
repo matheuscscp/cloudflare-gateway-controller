@@ -74,7 +74,7 @@ func (r *GatewayClassReconciler) managedGatewayClasses(withSecret bool) func(ctx
 		var requests []reconcile.Request
 		for _, gc := range classes.Items {
 			requests = append(requests, reconcile.Request{
-				NamespacedName: client.ObjectKey{Name: gc.Name},
+				Name: gc.Name,
 			})
 		}
 		return requests

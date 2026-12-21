@@ -33,6 +33,10 @@ manifests: controller-gen ## Generate RBAC and CRD manifests and wire them into 
 fmt: ## Run go fmt against code.
 	go fmt ./...
 
+.PHONY: fix
+fix: ## Run go fix against code.
+	go fix ./...
+
 .PHONY: vet
 vet: ## Run go vet against code.
 	go vet ./...

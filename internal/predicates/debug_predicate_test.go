@@ -8,7 +8,6 @@ import (
 
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
@@ -17,12 +16,10 @@ import (
 
 func TestDebug(t *testing.T) {
 	obj := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:            "test",
-			Namespace:       "default",
-			ResourceVersion: "1",
-			Generation:      1,
-		},
+		Name:            "test",
+		Namespace:       "default",
+		ResourceVersion: "1",
+		Generation:      1,
 	}
 
 	t.Run("create matches when inner matches", func(t *testing.T) {

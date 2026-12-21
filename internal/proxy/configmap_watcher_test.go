@@ -13,7 +13,6 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/rs/zerolog"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/matheuscscp/cloudflare-gateway-controller/internal/proxy"
@@ -36,10 +35,8 @@ func TestConfigMapWatcher_LoadsConfigFromConfigMap(t *testing.T) {
     weight: 1
 `
 	cm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-proxy-config",
-			Namespace: "default",
-		},
+		Name:      "test-proxy-config",
+		Namespace: "default",
 		Data: map[string]string{
 			"config.yaml": configData,
 		},
@@ -67,10 +64,8 @@ func TestConfigMapWatcher_IgnoresMissingKey(t *testing.T) {
 	g := NewWithT(t)
 
 	cm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-proxy-config",
-			Namespace: "default",
-		},
+		Name:      "test-proxy-config",
+		Namespace: "default",
 		Data: map[string]string{
 			"other-key.yaml": "routes: []",
 		},
@@ -98,10 +93,8 @@ func TestConfigMapWatcher_IgnoresInvalidYAML(t *testing.T) {
 	g := NewWithT(t)
 
 	cm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-proxy-config",
-			Namespace: "default",
-		},
+		Name:      "test-proxy-config",
+		Namespace: "default",
 		Data: map[string]string{
 			"config.yaml": "not: [valid: yaml",
 		},
@@ -129,10 +122,8 @@ func TestConfigMapWatcher_IgnoresInvalidServiceURL(t *testing.T) {
 	g := NewWithT(t)
 
 	cm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-proxy-config",
-			Namespace: "default",
-		},
+		Name:      "test-proxy-config",
+		Namespace: "default",
 		Data: map[string]string{
 			"config.yaml": `routes:
 - hostname: app.example.com

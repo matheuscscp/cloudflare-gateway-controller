@@ -38,10 +38,8 @@ func TestGatewayReconciler_DNSReconciliation(t *testing.T) {
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{{Name: "example.com"}}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-dns",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-dns",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -71,10 +69,8 @@ func TestGatewayReconciler_DNSReconciliation(t *testing.T) {
 	testMock.listDNSCNAMEsByTarget = nil
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-dns",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-dns",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -85,11 +81,8 @@ func TestGatewayReconciler_DNSReconciliation(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -155,10 +148,8 @@ func TestGatewayReconciler_DNSStaleCleanup(t *testing.T) {
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{{Name: "example.com"}}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-dns-stale",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-dns-stale",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -215,10 +206,8 @@ func TestGatewayReconciler_DNSSkippedHostnames(t *testing.T) {
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{{Name: "example.com"}}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-dns-skip",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-dns-skip",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -246,10 +235,8 @@ func TestGatewayReconciler_DNSSkippedHostnames(t *testing.T) {
 	testMock.ensureDNSCalls = nil
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-dns-skip",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-dns-skip",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -260,11 +247,8 @@ func TestGatewayReconciler_DNSSkippedHostnames(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -326,9 +310,9 @@ func TestGatewayReconciler_DNSHostnameConflictAcrossGateways(t *testing.T) {
 	})
 	testMock.tunnelIDFunc = func(name string) string {
 		switch {
-		case name == apiv1.TunnelName(&gatewayv1.Gateway{ObjectMeta: metav1.ObjectMeta{Name: "first-gw", Namespace: ns.Name}}):
+		case name == apiv1.TunnelName(&gatewayv1.Gateway{Name: "first-gw", Namespace: ns.Name}):
 			return "first-tunnel-id"
-		case name == apiv1.TunnelName(&gatewayv1.Gateway{ObjectMeta: metav1.ObjectMeta{Name: "second-gw", Namespace: ns.Name}}):
+		case name == apiv1.TunnelName(&gatewayv1.Gateway{Name: "second-gw", Namespace: ns.Name}):
 			return "second-tunnel-id"
 		default:
 			return "unexpected-tunnel-id"
@@ -336,7 +320,7 @@ func TestGatewayReconciler_DNSHostnameConflictAcrossGateways(t *testing.T) {
 	}
 
 	firstGW := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{Name: "first-gw", Namespace: ns.Name},
+		Name: "first-gw", Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure:   &gatewayv1.GatewayInfrastructure{ParametersRef: parametersRef(params.Name)},
@@ -362,7 +346,7 @@ func TestGatewayReconciler_DNSHostnameConflictAcrossGateways(t *testing.T) {
 	}).WithTimeout(10 * time.Second).WithPolling(100 * time.Millisecond).Should(Succeed())
 
 	firstRoute := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{Name: "first-route", Namespace: ns.Name},
+		Name: "first-route", Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{{Name: gatewayv1.ObjectName(firstGW.Name)}},
@@ -370,11 +354,7 @@ func TestGatewayReconciler_DNSHostnameConflictAcrossGateways(t *testing.T) {
 			Hostnames: []gatewayv1.Hostname{"conflict.example.com"},
 			Rules: []gatewayv1.HTTPRouteRule{{
 				BackendRefs: []gatewayv1.HTTPBackendRef{{
-					BackendRef: gatewayv1.BackendRef{
-						BackendObjectReference: gatewayv1.BackendObjectReference{
-							Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-						},
-					},
+					Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
 				}},
 			}},
 		},
@@ -398,7 +378,7 @@ func TestGatewayReconciler_DNSHostnameConflictAcrossGateways(t *testing.T) {
 	testMock.ensureDNSCalls = nil
 
 	secondGW := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{Name: "second-gw", Namespace: ns.Name},
+		Name: "second-gw", Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure:   &gatewayv1.GatewayInfrastructure{ParametersRef: parametersRef(params.Name)},
@@ -424,7 +404,7 @@ func TestGatewayReconciler_DNSHostnameConflictAcrossGateways(t *testing.T) {
 	}).WithTimeout(10 * time.Second).WithPolling(100 * time.Millisecond).Should(Succeed())
 
 	secondRoute := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{Name: "second-route", Namespace: ns.Name},
+		Name: "second-route", Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{{Name: gatewayv1.ObjectName(secondGW.Name)}},
@@ -432,11 +412,7 @@ func TestGatewayReconciler_DNSHostnameConflictAcrossGateways(t *testing.T) {
 			Hostnames: []gatewayv1.Hostname{"conflict.example.com"},
 			Rules: []gatewayv1.HTTPRouteRule{{
 				BackendRefs: []gatewayv1.HTTPBackendRef{{
-					BackendRef: gatewayv1.BackendRef{
-						BackendObjectReference: gatewayv1.BackendObjectReference{
-							Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-						},
-					},
+					Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
 				}},
 			}},
 		},
@@ -493,10 +469,8 @@ func TestGatewayReconciler_DNSZoneRemovalCleanup(t *testing.T) {
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{{Name: "example.com"}}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-dns-removal",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-dns-removal",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -523,10 +497,8 @@ func TestGatewayReconciler_DNSZoneRemovalCleanup(t *testing.T) {
 	testMock.ensureDNSCalls = nil
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-dns-removal",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-dns-removal",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -537,11 +509,8 @@ func TestGatewayReconciler_DNSZoneRemovalCleanup(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -624,10 +593,8 @@ func TestGatewayReconciler_DNSMultipleHostnamesMixed(t *testing.T) {
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{{Name: "example.com"}}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-dns-mixed",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-dns-mixed",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -654,10 +621,8 @@ func TestGatewayReconciler_DNSMultipleHostnamesMixed(t *testing.T) {
 	testMock.ensureDNSCalls = nil
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-dns-mixed",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-dns-mixed",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -668,11 +633,8 @@ func TestGatewayReconciler_DNSMultipleHostnamesMixed(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -752,10 +714,8 @@ func TestGatewayReconciler_DNSMultiZoneWithParentChild(t *testing.T) {
 		}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-dns-mz",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-dns-mz",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -789,10 +749,8 @@ func TestGatewayReconciler_DNSMultiZoneWithParentChild(t *testing.T) {
 	// - deep.app.example.com  → matches NOTHING (two levels below example.com, one level below sub would be wrong suffix)
 	// - unrelated.net         → matches NOTHING
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-dns-mz",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-dns-mz",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -809,11 +767,8 @@ func TestGatewayReconciler_DNSMultiZoneWithParentChild(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -892,10 +847,8 @@ func TestGatewayReconciler_DNSAllZones(t *testing.T) {
 	// CGP with no dns field → DNS enabled for all hostnames.
 	params := createTestParameters(g, "test-gw-dns-allzones-params", ns.Name, apiv1.CloudflareGatewayParametersSpec{})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-dns-allzones",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-dns-allzones",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -935,10 +888,8 @@ func TestGatewayReconciler_DNSAllZones(t *testing.T) {
 	testMock.ensureDNSCalls = nil
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-dns-allzones",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-dns-allzones",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -949,11 +900,8 @@ func TestGatewayReconciler_DNSAllZones(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -1019,10 +967,8 @@ func TestGatewayReconciler_DNSDisabledViaEmptyZones(t *testing.T) {
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-dns-disabled",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-dns-disabled",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -1062,10 +1008,8 @@ func TestGatewayReconciler_DNSDisabledViaEmptyZones(t *testing.T) {
 	testMock.ensureDNSCalls = nil
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-dns-disabled",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-dns-disabled",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -1076,11 +1020,8 @@ func TestGatewayReconciler_DNSDisabledViaEmptyZones(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -1140,10 +1081,8 @@ func TestGatewayReconciler_DNSAllZonesSkipsUnresolvable(t *testing.T) {
 	// CGP with no dns field → DNS enabled for all hostnames.
 	params := createTestParameters(g, "test-gw-dns-skip-unres-params", ns.Name, apiv1.CloudflareGatewayParametersSpec{})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-dns-skip-unres",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-dns-skip-unres",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -1172,10 +1111,8 @@ func TestGatewayReconciler_DNSAllZonesSkipsUnresolvable(t *testing.T) {
 	testMock.ensureDNSCalls = nil
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-dns-skip-unres",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-dns-skip-unres",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -1186,11 +1123,8 @@ func TestGatewayReconciler_DNSAllZonesSkipsUnresolvable(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},

@@ -51,10 +51,8 @@ func TestGatewayReconciler_HTTPRouteAccepted(t *testing.T) {
 	waitForGatewayProgrammed(g, gw)
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-httproute",
-			Namespace: ns.Name,
-		},
+		Name:      "test-httproute",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -68,12 +66,8 @@ func TestGatewayReconciler_HTTPRouteAccepted(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "my-service",
-									Port: new(gatewayv1.PortNumber(8080)),
-								},
-							},
+							Name: "my-service",
+							Port: new(gatewayv1.PortNumber(8080)),
 						},
 					},
 				},
@@ -151,10 +145,8 @@ func TestGatewayReconciler_HTTPRouteRemovesLegacyConditionOnReconcile(t *testing
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-legacy-cond",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-legacy-cond",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -177,10 +169,8 @@ func TestGatewayReconciler_HTTPRouteRemovesLegacyConditionOnReconcile(t *testing
 	waitForGatewayProgrammed(g, gw)
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-httproute-legacy-cond",
-			Namespace: ns.Name,
-		},
+		Name:      "test-httproute-legacy-cond",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{{
@@ -190,12 +180,8 @@ func TestGatewayReconciler_HTTPRouteRemovesLegacyConditionOnReconcile(t *testing
 			Hostnames: []gatewayv1.Hostname{"app.example.com"},
 			Rules: []gatewayv1.HTTPRouteRule{{
 				BackendRefs: []gatewayv1.HTTPBackendRef{{
-					BackendRef: gatewayv1.BackendRef{
-						BackendObjectReference: gatewayv1.BackendObjectReference{
-							Name: "my-service",
-							Port: new(gatewayv1.PortNumber(8080)),
-						},
-					},
+					Name: "my-service",
+					Port: new(gatewayv1.PortNumber(8080)),
 				}},
 			}},
 		},
@@ -329,10 +315,8 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceAllowAll(t *testing.T) {
 	// Gateway with allowedRoutes.namespaces.from=All
 	fromAll := gatewayv1.NamespacesFromAll
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-cross-route-all",
-			Namespace: nsA.Name,
-		},
+		Name:      "test-gw-cross-route-all",
+		Namespace: nsA.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -361,10 +345,8 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceAllowAll(t *testing.T) {
 	// Create an HTTPRoute in namespace B referencing the Gateway in namespace A
 	nsAGW := gatewayv1.Namespace(nsA.Name)
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-cross-route",
-			Namespace: nsB.Name,
-		},
+		Name:      "test-cross-route",
+		Namespace: nsB.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -379,12 +361,8 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceAllowAll(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "my-service",
-									Port: new(gatewayv1.PortNumber(8080)),
-								},
-							},
+							Name: "my-service",
+							Port: new(gatewayv1.PortNumber(8080)),
 						},
 					},
 				},
@@ -455,10 +433,8 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceDenied(t *testing.T) {
 	// Create an HTTPRoute in namespace B referencing the Gateway in namespace A
 	nsAGW := gatewayv1.Namespace(nsA.Name)
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-cross-route-denied",
-			Namespace: nsB.Name,
-		},
+		Name:      "test-cross-route-denied",
+		Namespace: nsB.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -473,12 +449,8 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceDenied(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "my-service",
-									Port: new(gatewayv1.PortNumber(8080)),
-								},
-							},
+							Name: "my-service",
+							Port: new(gatewayv1.PortNumber(8080)),
 						},
 					},
 				},
@@ -525,11 +497,9 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceSelector(t *testing.T) {
 
 	// Namespace B: where the HTTPRoute lives (will have matching label)
 	nsB := &corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{
-			GenerateName: "test-",
-			Labels: map[string]string{
-				"gateway-access": "allowed",
-			},
+		GenerateName: "test-",
+		Labels: map[string]string{
+			"gateway-access": "allowed",
 		},
 	}
 	g.Expect(testClient.Create(testCtx, nsB)).To(Succeed())
@@ -549,10 +519,8 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceSelector(t *testing.T) {
 	// Gateway with allowedRoutes.namespaces.from=Selector
 	fromSelector := gatewayv1.NamespacesFromSelector
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-cross-route-sel",
-			Namespace: nsA.Name,
-		},
+		Name:      "test-gw-cross-route-sel",
+		Namespace: nsA.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -586,10 +554,8 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceSelector(t *testing.T) {
 	// Create an HTTPRoute in namespace B (which has the matching label)
 	nsBGW := gatewayv1.Namespace(nsA.Name)
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-cross-route-sel",
-			Namespace: nsB.Name,
-		},
+		Name:      "test-cross-route-sel",
+		Namespace: nsB.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -604,12 +570,8 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceSelector(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "my-service",
-									Port: new(gatewayv1.PortNumber(8080)),
-								},
-							},
+							Name: "my-service",
+							Port: new(gatewayv1.PortNumber(8080)),
 						},
 					},
 				},
@@ -663,10 +625,8 @@ func TestGatewayReconciler_HTTPRouteDeletion(t *testing.T) {
 	waitForGatewayProgrammed(g, gw)
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-httproute-delete",
-			Namespace: ns.Name,
-		},
+		Name:      "test-httproute-delete",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -680,12 +640,8 @@ func TestGatewayReconciler_HTTPRouteDeletion(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "my-service",
-									Port: new(gatewayv1.PortNumber(8080)),
-								},
-							},
+							Name: "my-service",
+							Port: new(gatewayv1.PortNumber(8080)),
 						},
 					},
 				},
@@ -745,10 +701,8 @@ func TestGatewayReconciler_DeletionWithHTTPRoutes(t *testing.T) {
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{{Name: "example.com"}}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-del-routes",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-del-routes",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -775,10 +729,8 @@ func TestGatewayReconciler_DeletionWithHTTPRoutes(t *testing.T) {
 
 	// Create HTTPRoute.
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-del",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-del",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -789,11 +741,8 @@ func TestGatewayReconciler_DeletionWithHTTPRoutes(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -907,10 +856,8 @@ func TestGatewayReconciler_StaleRouteParentRefRemoved(t *testing.T) {
 	waitForGatewayProgrammed(g, gw)
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-stale",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-stale",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -921,11 +868,8 @@ func TestGatewayReconciler_StaleRouteParentRefRemoved(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -1023,10 +967,8 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceBackendDenied(t *testing.T) {
 	// HTTPRoute in nsA references a Service in nsB (cross-namespace backendRef) with no ReferenceGrant.
 	nsBNS := gatewayv1.Namespace(nsB.Name)
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-backend-denied",
-			Namespace: nsA.Name,
-		},
+		Name:      "test-route-backend-denied",
+		Namespace: nsA.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -1037,13 +979,10 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceBackendDenied(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name:      "cross-service",
-								Port:      new(gatewayv1.PortNumber(8080)),
-								Namespace: &nsBNS,
-							},
-						}},
+						{
+							Name:      "cross-service",
+							Port:      new(gatewayv1.PortNumber(8080)),
+							Namespace: &nsBNS},
 					},
 				},
 			},
@@ -1116,10 +1055,8 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceBackendGranted(t *testing.T) {
 	// Create HTTPRoute with cross-namespace backendRef (no grant yet).
 	nsBNS := gatewayv1.Namespace(nsB.Name)
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-backend-granted",
-			Namespace: nsA.Name,
-		},
+		Name:      "test-route-backend-granted",
+		Namespace: nsA.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -1130,13 +1067,10 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceBackendGranted(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name:      "cross-service",
-								Port:      new(gatewayv1.PortNumber(8080)),
-								Namespace: &nsBNS,
-							},
-						}},
+						{
+							Name:      "cross-service",
+							Port:      new(gatewayv1.PortNumber(8080)),
+							Namespace: &nsBNS},
 					},
 				},
 			},
@@ -1163,10 +1097,8 @@ func TestGatewayReconciler_HTTPRouteCrossNamespaceBackendGranted(t *testing.T) {
 
 	// Create ReferenceGrant in nsB allowing HTTPRoutes from nsA to reference Services.
 	refGrant := &gatewayv1beta1.ReferenceGrant{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "allow-backend-ref",
-			Namespace: nsB.Name,
-		},
+		Name:      "allow-backend-ref",
+		Namespace: nsB.Name,
 		Spec: gatewayv1beta1.ReferenceGrantSpec{
 			From: []gatewayv1beta1.ReferenceGrantFrom{
 				{
@@ -1246,10 +1178,8 @@ func TestGatewayReconciler_HTTPRoutePathMatches(t *testing.T) {
 
 	pathPrefix := gatewayv1.PathMatchPathPrefix
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-path",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-path",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -1268,11 +1198,8 @@ func TestGatewayReconciler_HTTPRoutePathMatches(t *testing.T) {
 						},
 					},
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "api-svc", Port: new(gatewayv1.PortNumber(80)),
-							},
-						}},
+						{
+							Name: "api-svc", Port: new(gatewayv1.PortNumber(80))},
 					},
 				},
 				{
@@ -1285,11 +1212,8 @@ func TestGatewayReconciler_HTTPRoutePathMatches(t *testing.T) {
 						},
 					},
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "web-svc", Port: new(gatewayv1.PortNumber(80)),
-							},
-						}},
+						{
+							Name: "web-svc", Port: new(gatewayv1.PortNumber(80))},
 					},
 				},
 			},
@@ -1350,10 +1274,8 @@ func TestGatewayReconciler_HTTPRouteMultipleRulesAndHostnames(t *testing.T) {
 	waitForGatewayProgrammed(g, gw)
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-multi",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-multi",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -1364,20 +1286,14 @@ func TestGatewayReconciler_HTTPRouteMultipleRulesAndHostnames(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "frontend", Port: new(gatewayv1.PortNumber(80)),
-							},
-						}},
+						{
+							Name: "frontend", Port: new(gatewayv1.PortNumber(80))},
 					},
 				},
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "backend", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "backend", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -1425,10 +1341,8 @@ func TestGatewayReconciler_HTTPRouteNoBackends(t *testing.T) {
 	waitForGatewayProgrammed(g, gw)
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-no-backends",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-no-backends",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -1485,10 +1399,8 @@ func TestGatewayReconciler_HTTPRouteUnsupportedFeatures(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-route-features",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-route-features",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -1509,10 +1421,8 @@ func TestGatewayReconciler_HTTPRouteUnsupportedFeatures(t *testing.T) {
 	// matches are supported.
 	method := gatewayv1.HTTPMethodGet
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-unsupported",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-unsupported",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -1536,11 +1446,8 @@ func TestGatewayReconciler_HTTPRouteUnsupportedFeatures(t *testing.T) {
 						},
 					},
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -1586,10 +1493,8 @@ func TestGatewayReconciler_HTTPRouteMultipleBackendRefs(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-multi-backends",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-multi-backends",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -1609,10 +1514,8 @@ func TestGatewayReconciler_HTTPRouteMultipleBackendRefs(t *testing.T) {
 	weight80 := new(int32(80))
 	weight20 := new(int32(20))
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-multi-backends",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-multi-backends",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -1623,18 +1526,12 @@ func TestGatewayReconciler_HTTPRouteMultipleBackendRefs(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "svc-a", Port: new(gatewayv1.PortNumber(80)),
-							},
-							Weight: weight80,
-						}},
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "svc-b", Port: new(gatewayv1.PortNumber(80)),
-							},
-							Weight: weight20,
-						}},
+						{
+							Name: "svc-a", Port: new(gatewayv1.PortNumber(80)),
+							Weight: weight80},
+						{
+							Name: "svc-b", Port: new(gatewayv1.PortNumber(80)),
+							Weight: weight20},
 					},
 				},
 			},
@@ -1690,10 +1587,8 @@ func TestGatewayReconciler_HTTPRouteNonServiceBackend(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-nonsvc",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-nonsvc",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -1713,10 +1608,8 @@ func TestGatewayReconciler_HTTPRouteNonServiceBackend(t *testing.T) {
 	customKind := gatewayv1.Kind("CustomBackend")
 	customGroup := gatewayv1.Group("custom.example.com")
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-nonsvc",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-nonsvc",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -1727,13 +1620,10 @@ func TestGatewayReconciler_HTTPRouteNonServiceBackend(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Group: &customGroup,
-								Kind:  &customKind,
-								Name:  "my-custom-backend",
-							},
-						}},
+						{
+							Group: &customGroup,
+							Kind:  &customKind,
+							Name:  "my-custom-backend"},
 					},
 				},
 			},
@@ -1790,10 +1680,8 @@ func TestGatewayReconciler_HTTPRouteSessionPersistence(t *testing.T) {
 	absoluteTimeout := gatewayv1.Duration("1h")
 	lifetimeType := gatewayv1.PermanentCookieLifetimeType
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-sp",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-sp",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -1811,11 +1699,8 @@ func TestGatewayReconciler_HTTPRouteSessionPersistence(t *testing.T) {
 						},
 					},
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "svc-a", Port: new(gatewayv1.PortNumber(80)),
-							},
-						}},
+						{
+							Name: "svc-a", Port: new(gatewayv1.PortNumber(80))},
 					},
 				},
 			},
@@ -1887,10 +1772,8 @@ func TestGatewayReconciler_HTTPRouteUnsupportedFeaturesExtended(t *testing.T) {
 	regexQueryParam := gatewayv1.QueryParamMatchRegularExpression
 	timeout := gatewayv1.Duration("5s")
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-ext",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-ext",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -1922,11 +1805,7 @@ func TestGatewayReconciler_HTTPRouteUnsupportedFeaturesExtended(t *testing.T) {
 					},
 					BackendRefs: []gatewayv1.HTTPBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "my-svc", Port: new(gatewayv1.PortNumber(80)),
-								},
-							},
+							Name: "my-svc", Port: new(gatewayv1.PortNumber(80)),
 							Filters: []gatewayv1.HTTPRouteFilter{
 								{Type: gatewayv1.HTTPRouteFilterRequestHeaderModifier, RequestHeaderModifier: &gatewayv1.HTTPHeaderFilter{
 									Set: []gatewayv1.HTTPHeader{{Name: "X-Custom", Value: "val"}},
@@ -1992,10 +1871,8 @@ func TestGatewayReconciler_HTTPRouteConflictingHostnamePath(t *testing.T) {
 
 	// Create first route — this one should be accepted.
 	routeA := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "route-a",
-			Namespace: ns.Name,
-		},
+		Name:      "route-a",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2007,12 +1884,8 @@ func TestGatewayReconciler_HTTPRouteConflictingHostnamePath(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "svc-a",
-									Port: new(gatewayv1.PortNumber(80)),
-								},
-							},
+							Name: "svc-a",
+							Port: new(gatewayv1.PortNumber(80)),
 						},
 					},
 				},
@@ -2040,10 +1913,8 @@ func TestGatewayReconciler_HTTPRouteConflictingHostnamePath(t *testing.T) {
 
 	// Create second route with the same hostname — this one should be rejected.
 	routeB := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "route-b",
-			Namespace: ns.Name,
-		},
+		Name:      "route-b",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2055,12 +1926,8 @@ func TestGatewayReconciler_HTTPRouteConflictingHostnamePath(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "svc-b",
-									Port: new(gatewayv1.PortNumber(80)),
-								},
-							},
+							Name: "svc-b",
+							Port: new(gatewayv1.PortNumber(80)),
 						},
 					},
 				},
@@ -2132,10 +1999,8 @@ func TestGatewayReconciler_HTTPRouteNoMatchingSectionName(t *testing.T) {
 	// Create an HTTPRoute with sectionName "nonexistent" (does not match "https")
 	nonexistent := gatewayv1.SectionName("nonexistent")
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-httproute-no-match-section",
-			Namespace: ns.Name,
-		},
+		Name:      "test-httproute-no-match-section",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2150,12 +2015,8 @@ func TestGatewayReconciler_HTTPRouteNoMatchingSectionName(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "my-service",
-									Port: new(gatewayv1.PortNumber(8080)),
-								},
-							},
+							Name: "my-service",
+							Port: new(gatewayv1.PortNumber(8080)),
 						},
 					},
 				},
@@ -2220,10 +2081,8 @@ func TestGatewayReconciler_GRPCRouteAccepted(t *testing.T) {
 	waitForGatewayProgrammed(g, gw)
 
 	route := &gatewayv1.GRPCRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-grpcroute",
-			Namespace: ns.Name,
-		},
+		Name:      "test-grpcroute",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GRPCRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2237,12 +2096,8 @@ func TestGatewayReconciler_GRPCRouteAccepted(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.GRPCBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "my-grpc-service",
-									Port: new(gatewayv1.PortNumber(9090)),
-								},
-							},
+							Name: "my-grpc-service",
+							Port: new(gatewayv1.PortNumber(9090)),
 						},
 					},
 				},
@@ -2334,10 +2189,8 @@ func TestGatewayReconciler_GRPCRouteUnsupportedFeatures(t *testing.T) {
 	svcName := "mypackage.MyService"
 	methodName := "MyMethod"
 	route := &gatewayv1.GRPCRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-grpc-unsupported",
-			Namespace: ns.Name,
-		},
+		Name:      "test-grpc-unsupported",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GRPCRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2368,12 +2221,8 @@ func TestGatewayReconciler_GRPCRouteUnsupportedFeatures(t *testing.T) {
 					},
 					BackendRefs: []gatewayv1.GRPCBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "svc",
-									Port: new(gatewayv1.PortNumber(9090)),
-								},
-							},
+							Name: "svc",
+							Port: new(gatewayv1.PortNumber(9090)),
 						},
 					},
 				},
@@ -2429,10 +2278,8 @@ func TestGatewayReconciler_GRPCRouteDeletion(t *testing.T) {
 	waitForGatewayProgrammed(g, gw)
 
 	route := &gatewayv1.GRPCRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-grpc-delete",
-			Namespace: ns.Name,
-		},
+		Name:      "test-grpc-delete",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GRPCRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2444,12 +2291,8 @@ func TestGatewayReconciler_GRPCRouteDeletion(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.GRPCBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "svc",
-									Port: new(gatewayv1.PortNumber(9090)),
-								},
-							},
+							Name: "svc",
+							Port: new(gatewayv1.PortNumber(9090)),
 						},
 					},
 				},
@@ -2529,10 +2372,8 @@ func TestGatewayReconciler_GRPCRouteAndHTTPRouteSameHostname(t *testing.T) {
 
 	// Create an HTTPRoute and a GRPCRoute on the same hostname
 	httpRoute := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-http-same",
-			Namespace: ns.Name,
-		},
+		Name:      "test-http-same",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2544,12 +2385,8 @@ func TestGatewayReconciler_GRPCRouteAndHTTPRouteSameHostname(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "http-svc",
-									Port: new(gatewayv1.PortNumber(8080)),
-								},
-							},
+							Name: "http-svc",
+							Port: new(gatewayv1.PortNumber(8080)),
 						},
 					},
 				},
@@ -2565,10 +2402,8 @@ func TestGatewayReconciler_GRPCRouteAndHTTPRouteSameHostname(t *testing.T) {
 	})
 
 	grpcRoute := &gatewayv1.GRPCRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-grpc-same",
-			Namespace: ns.Name,
-		},
+		Name:      "test-grpc-same",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GRPCRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2580,12 +2415,8 @@ func TestGatewayReconciler_GRPCRouteAndHTTPRouteSameHostname(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.GRPCBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "grpc-svc",
-									Port: new(gatewayv1.PortNumber(9090)),
-								},
-							},
+							Name: "grpc-svc",
+							Port: new(gatewayv1.PortNumber(9090)),
 						},
 					},
 				},
@@ -2677,10 +2508,8 @@ func TestGatewayReconciler_GRPCRouteCrossNamespaceBackendGranted(t *testing.T) {
 
 	// Create ReferenceGrant in nsB allowing GRPCRoute from nsA
 	grant := &gatewayv1beta1.ReferenceGrant{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "allow-grpc-backend",
-			Namespace: nsB.Name,
-		},
+		Name:      "allow-grpc-backend",
+		Namespace: nsB.Name,
 		Spec: gatewayv1beta1.ReferenceGrantSpec{
 			From: []gatewayv1beta1.ReferenceGrantFrom{
 				{
@@ -2703,10 +2532,8 @@ func TestGatewayReconciler_GRPCRouteCrossNamespaceBackendGranted(t *testing.T) {
 	// Create GRPCRoute with cross-namespace backendRef
 	nsBNS := gatewayv1.Namespace(nsB.Name)
 	route := &gatewayv1.GRPCRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-grpc-xns",
-			Namespace: nsA.Name,
-		},
+		Name:      "test-grpc-xns",
+		Namespace: nsA.Name,
 		Spec: gatewayv1.GRPCRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2718,13 +2545,9 @@ func TestGatewayReconciler_GRPCRouteCrossNamespaceBackendGranted(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.GRPCBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name:      "xns-svc",
-									Port:      new(gatewayv1.PortNumber(9090)),
-									Namespace: &nsBNS,
-								},
-							},
+							Name:      "xns-svc",
+							Port:      new(gatewayv1.PortNumber(9090)),
+							Namespace: &nsBNS,
 						},
 					},
 				},
@@ -2790,10 +2613,8 @@ func TestGatewayReconciler_GRPCRouteCrossNamespaceBackendDenied(t *testing.T) {
 	// No ReferenceGrant — cross-namespace reference should be denied
 	nsBNS := gatewayv1.Namespace(nsB.Name)
 	route := &gatewayv1.GRPCRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-grpc-xns-deny",
-			Namespace: nsA.Name,
-		},
+		Name:      "test-grpc-xns-deny",
+		Namespace: nsA.Name,
 		Spec: gatewayv1.GRPCRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2805,13 +2626,9 @@ func TestGatewayReconciler_GRPCRouteCrossNamespaceBackendDenied(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.GRPCBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name:      "xns-svc",
-									Port:      new(gatewayv1.PortNumber(9090)),
-									Namespace: &nsBNS,
-								},
-							},
+							Name:      "xns-svc",
+							Port:      new(gatewayv1.PortNumber(9090)),
+							Namespace: &nsBNS,
 						},
 					},
 				},
@@ -2860,10 +2677,8 @@ func TestGatewayReconciler_DeletionWithGRPCRoutes(t *testing.T) {
 	waitForGatewayProgrammed(g, gw)
 
 	route := &gatewayv1.GRPCRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-grpc-gw-del",
-			Namespace: ns.Name,
-		},
+		Name:      "test-grpc-gw-del",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GRPCRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2875,12 +2690,8 @@ func TestGatewayReconciler_DeletionWithGRPCRoutes(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.GRPCBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "svc",
-									Port: new(gatewayv1.PortNumber(9090)),
-								},
-							},
+							Name: "svc",
+							Port: new(gatewayv1.PortNumber(9090)),
 						},
 					},
 				},
@@ -2942,10 +2753,8 @@ func TestGatewayReconciler_GRPCRouteListenerKindRestriction(t *testing.T) {
 
 	// Gateway with listener that only allows HTTPRoute (not GRPCRoute)
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-grpc-kind-restrict",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-grpc-kind-restrict",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -2973,10 +2782,8 @@ func TestGatewayReconciler_GRPCRouteListenerKindRestriction(t *testing.T) {
 
 	// Create a GRPCRoute — should be rejected since listener only allows HTTPRoute
 	route := &gatewayv1.GRPCRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-grpc-kind-restrict",
-			Namespace: ns.Name,
-		},
+		Name:      "test-grpc-kind-restrict",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GRPCRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2988,12 +2795,8 @@ func TestGatewayReconciler_GRPCRouteListenerKindRestriction(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.GRPCBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "svc",
-									Port: new(gatewayv1.PortNumber(9090)),
-								},
-							},
+							Name: "svc",
+							Port: new(gatewayv1.PortNumber(9090)),
 						},
 					},
 				},
@@ -3058,10 +2861,8 @@ func TestGatewayReconciler_GRPCRouteNoBackends(t *testing.T) {
 
 	// GRPCRoute with zero backendRefs
 	route := &gatewayv1.GRPCRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-grpc-nobackend",
-			Namespace: ns.Name,
-		},
+		Name:      "test-grpc-nobackend",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GRPCRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{

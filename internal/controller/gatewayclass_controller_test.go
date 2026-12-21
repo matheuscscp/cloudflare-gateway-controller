@@ -27,9 +27,7 @@ func TestGatewayClassReconciler_Accepted(t *testing.T) {
 	g := NewWithT(t)
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-accepted",
-		},
+		Name: "test-gc-accepted",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 		},
@@ -76,9 +74,7 @@ func TestGatewayClassReconciler_AcceptedWithParametersRef(t *testing.T) {
 	createTestSecret(g, ns.Name)
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-with-params",
-		},
+		Name: "test-gc-with-params",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 			ParametersRef: &gatewayv1.ParametersReference{
@@ -117,9 +113,7 @@ func TestGatewayClassReconciler_WrongControllerIgnored(t *testing.T) {
 	g := NewWithT(t)
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-wrong-controller",
-		},
+		Name: "test-gc-wrong-controller",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: "example.com/other-controller",
 		},
@@ -142,9 +136,7 @@ func TestGatewayClassReconciler_InvalidParametersRefKind(t *testing.T) {
 	g := NewWithT(t)
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-bad-kind",
-		},
+		Name: "test-gc-bad-kind",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 			ParametersRef: &gatewayv1.ParametersReference{
@@ -185,9 +177,7 @@ func TestGatewayClassReconciler_InvalidParametersRefNoNamespace(t *testing.T) {
 	g := NewWithT(t)
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-no-ns",
-		},
+		Name: "test-gc-no-ns",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 			ParametersRef: &gatewayv1.ParametersReference{
@@ -224,9 +214,7 @@ func TestGatewayClassReconciler_ParametersRefSecretNotFound(t *testing.T) {
 	t.Cleanup(func() { _ = testClient.Delete(testCtx, ns) })
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-secret-not-found",
-		},
+		Name: "test-gc-secret-not-found",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 			ParametersRef: &gatewayv1.ParametersReference{
@@ -270,10 +258,8 @@ func TestGatewayClassReconciler_ParametersRefSecretMissingKeys(t *testing.T) {
 
 	// Create Secret with only one of the required keys.
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "incomplete-secret",
-			Namespace: ns.Name,
-		},
+		Name:      "incomplete-secret",
+		Namespace: ns.Name,
 		Data: map[string][]byte{
 			"CLOUDFLARE_API_TOKEN": []byte("test-token"),
 		},
@@ -281,9 +267,7 @@ func TestGatewayClassReconciler_ParametersRefSecretMissingKeys(t *testing.T) {
 	g.Expect(testClient.Create(testCtx, secret)).To(Succeed())
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-missing-keys",
-		},
+		Name: "test-gc-missing-keys",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 			ParametersRef: &gatewayv1.ParametersReference{
@@ -323,9 +307,7 @@ func TestGatewayClassReconciler_Idempotent(t *testing.T) {
 	g := NewWithT(t)
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-idempotent",
-		},
+		Name: "test-gc-idempotent",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 		},
@@ -371,10 +353,8 @@ func TestGatewayClassReconciler_SecretUpdateTriggersReconcile(t *testing.T) {
 
 	// Create Secret missing CLOUDFLARE_ACCOUNT_ID.
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "cloudflare-creds-update",
-			Namespace: ns.Name,
-		},
+		Name:      "cloudflare-creds-update",
+		Namespace: ns.Name,
 		Data: map[string][]byte{
 			"CLOUDFLARE_API_TOKEN": []byte("test-token"),
 		},
@@ -382,9 +362,7 @@ func TestGatewayClassReconciler_SecretUpdateTriggersReconcile(t *testing.T) {
 	g.Expect(testClient.Create(testCtx, secret)).To(Succeed())
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-secret-update",
-		},
+		Name: "test-gc-secret-update",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 			ParametersRef: &gatewayv1.ParametersReference{
@@ -434,9 +412,7 @@ func TestGatewayClassReconciler_SupportedFeatures(t *testing.T) {
 	g := NewWithT(t)
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-features",
-		},
+		Name: "test-gc-features",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 		},
@@ -468,9 +444,7 @@ func TestGatewayClassReconciler_InvalidParametersRefGroup(t *testing.T) {
 	g := NewWithT(t)
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-bad-group",
-		},
+		Name: "test-gc-bad-group",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 			ParametersRef: &gatewayv1.ParametersReference{
@@ -527,9 +501,7 @@ func TestGatewayClassReconciler_UnsupportedCRDVersion(t *testing.T) {
 
 	// Create a GatewayClass — it should be rejected with UnsupportedVersion.
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-unsupported-crd",
-		},
+		Name: "test-gc-unsupported-crd",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 		},
@@ -585,9 +557,7 @@ func TestGatewayClassReconciler_MissingCRDBundleVersionAnnotation(t *testing.T) 
 	})
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-missing-annotation",
-		},
+		Name: "test-gc-missing-annotation",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 		},
@@ -639,9 +609,7 @@ func TestGatewayClassReconciler_InvalidCRDBundleVersionSemver(t *testing.T) {
 	})
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-invalid-semver",
-		},
+		Name: "test-gc-invalid-semver",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 		},
@@ -676,9 +644,7 @@ func TestGatewayClassReconciler_TransientError(t *testing.T) {
 
 	// Create a GatewayClass that the shared reconciler will accept.
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-transient-error",
-		},
+		Name: "test-gc-transient-error",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 		},
@@ -730,9 +696,7 @@ func TestGatewayClassReconciler_TransientErrorStatusPatchFails(t *testing.T) {
 	g := NewWithT(t)
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-transient-patch-fail",
-		},
+		Name: "test-gc-transient-patch-fail",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 		},

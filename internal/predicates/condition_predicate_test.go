@@ -59,14 +59,10 @@ func TestConditionStatusChanged(t *testing.T) {
 		g := NewWithT(t)
 		g.Expect(p.Update(event.UpdateEvent{
 			ObjectOld: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{"readyStatus": "False"},
-				},
+				Annotations: map[string]string{"readyStatus": "False"},
 			},
 			ObjectNew: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{"readyStatus": "True"},
-				},
+				Annotations: map[string]string{"readyStatus": "True"},
 			},
 		})).To(BeTrue())
 	})
@@ -75,14 +71,10 @@ func TestConditionStatusChanged(t *testing.T) {
 		g := NewWithT(t)
 		g.Expect(p.Update(event.UpdateEvent{
 			ObjectOld: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{"readyStatus": "True"},
-				},
+				Annotations: map[string]string{"readyStatus": "True"},
 			},
 			ObjectNew: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{"readyStatus": "True"},
-				},
+				Annotations: map[string]string{"readyStatus": "True"},
 			},
 		})).To(BeFalse())
 	})
@@ -92,9 +84,7 @@ func TestConditionStatusChanged(t *testing.T) {
 		g.Expect(p.Update(event.UpdateEvent{
 			ObjectOld: &corev1.ConfigMap{},
 			ObjectNew: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{"readyStatus": "True"},
-				},
+				Annotations: map[string]string{"readyStatus": "True"},
 			},
 		})).To(BeTrue())
 	})
@@ -103,9 +93,7 @@ func TestConditionStatusChanged(t *testing.T) {
 		g := NewWithT(t)
 		g.Expect(p.Update(event.UpdateEvent{
 			ObjectOld: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{"readyStatus": "True"},
-				},
+				Annotations: map[string]string{"readyStatus": "True"},
 			},
 			ObjectNew: &corev1.ConfigMap{},
 		})).To(BeTrue())

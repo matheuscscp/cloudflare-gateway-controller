@@ -124,7 +124,7 @@ func setupRBAC(cfg *rest.Config, s *runtime.Scheme) *rest.Config {
 	}
 
 	crb := &rbacv1.ClusterRoleBinding{
-		ObjectMeta: metav1.ObjectMeta{Name: "controller-test"},
+		Name: "controller-test",
 		Subjects: []rbacv1.Subject{{
 			Kind:      "ServiceAccount",
 			Name:      "controller-test",
@@ -585,9 +585,7 @@ func (noopEventRecorder) Eventf(_ runtime.Object, _ runtime.Object, _, _, _, _ s
 
 func createTestNamespace(g Gomega) *corev1.Namespace {
 	ns := &corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{
-			GenerateName: "test-",
-		},
+		GenerateName: "test-",
 	}
 	g.Expect(testClient.Create(testCtx, ns)).To(Succeed())
 	return ns
@@ -595,10 +593,8 @@ func createTestNamespace(g Gomega) *corev1.Namespace {
 
 func createTestSecret(g Gomega, namespace string) {
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "cloudflare-creds",
-			Namespace: namespace,
-		},
+		Name:      "cloudflare-creds",
+		Namespace: namespace,
 		Data: map[string][]byte{
 			"CLOUDFLARE_API_TOKEN":  []byte("test-api-token"),
 			"CLOUDFLARE_ACCOUNT_ID": []byte("test-account-id"),
@@ -609,9 +605,7 @@ func createTestSecret(g Gomega, namespace string) {
 
 func createTestGatewayClass(g Gomega, name string, secretNamespace string) *gatewayv1.GatewayClass {
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: name,
-		},
+		Name: name,
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 			ParametersRef: &gatewayv1.ParametersReference{
@@ -628,10 +622,8 @@ func createTestGatewayClass(g Gomega, name string, secretNamespace string) *gate
 
 func createTestGateway(g Gomega, name, namespace, gcName string) *gatewayv1.Gateway {
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
+		Name:      name,
+		Namespace: namespace,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gcName),
 			Listeners: []gatewayv1.Listener{
@@ -649,11 +641,9 @@ func createTestGateway(g Gomega, name, namespace, gcName string) *gatewayv1.Gate
 
 func createTestParameters(g Gomega, name, namespace string, spec apiv1.CloudflareGatewayParametersSpec) *apiv1.CloudflareGatewayParameters {
 	params := &apiv1.CloudflareGatewayParameters{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
-		Spec: spec,
+		Name:      name,
+		Namespace: namespace,
+		Spec:      spec,
 	}
 	g.Expect(testClient.Create(testCtx, params)).To(Succeed())
 	return params

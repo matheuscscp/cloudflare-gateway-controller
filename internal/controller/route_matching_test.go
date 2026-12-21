@@ -52,7 +52,7 @@ func TestGatewayReconciler_HTTPRouteMatchFeatures(t *testing.T) {
 	path3 := "/api"
 	path4 := `^/regex/[0-9]+$`
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{Name: "test-route-match-features", Namespace: ns.Name},
+		Name: "test-route-match-features", Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{{
 				Name: gatewayv1.ObjectName(gw.Name),
@@ -65,9 +65,8 @@ func TestGatewayReconciler_HTTPRouteMatchFeatures(t *testing.T) {
 						{Path: &gatewayv1.HTTPPathMatch{Type: &exactMatch, Value: &path2}},
 					},
 					BackendRefs: []gatewayv1.HTTPBackendRef{{
-						BackendRef: gatewayv1.BackendRef{BackendObjectReference: gatewayv1.BackendObjectReference{
-							Name: "exact-svc", Port: new(gatewayv1.PortNumber(8080)),
-						}},
+
+						Name: "exact-svc", Port: new(gatewayv1.PortNumber(8080)),
 					}},
 				},
 				{
@@ -78,9 +77,8 @@ func TestGatewayReconciler_HTTPRouteMatchFeatures(t *testing.T) {
 						Method:      &method,
 					}},
 					BackendRefs: []gatewayv1.HTTPBackendRef{{
-						BackendRef: gatewayv1.BackendRef{BackendObjectReference: gatewayv1.BackendObjectReference{
-							Name: "filtered-svc", Port: new(gatewayv1.PortNumber(8080)),
-						}},
+
+						Name: "filtered-svc", Port: new(gatewayv1.PortNumber(8080)),
 					}},
 				},
 				{
@@ -90,9 +88,8 @@ func TestGatewayReconciler_HTTPRouteMatchFeatures(t *testing.T) {
 						QueryParams: []gatewayv1.HTTPQueryParamMatch{{Type: &regexQuery, Name: "q", Value: `^[a-z]+$`}},
 					}},
 					BackendRefs: []gatewayv1.HTTPBackendRef{{
-						BackendRef: gatewayv1.BackendRef{BackendObjectReference: gatewayv1.BackendObjectReference{
-							Name: "regex-svc", Port: new(gatewayv1.PortNumber(8080)),
-						}},
+
+						Name: "regex-svc", Port: new(gatewayv1.PortNumber(8080)),
 					}},
 				},
 			},
@@ -160,7 +157,7 @@ func TestGatewayReconciler_HTTPRouteMatchFeatures(t *testing.T) {
 	// Invalid regular expressions are rejected with UnsupportedValue.
 	invalidPattern := "["
 	invalidRoute := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{Name: "test-route-invalid-regex", Namespace: ns.Name},
+		Name: "test-route-invalid-regex", Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{{
 				Name: gatewayv1.ObjectName(gw.Name),
@@ -171,9 +168,8 @@ func TestGatewayReconciler_HTTPRouteMatchFeatures(t *testing.T) {
 					Path: &gatewayv1.HTTPPathMatch{Type: &regexMatch, Value: &invalidPattern},
 				}},
 				BackendRefs: []gatewayv1.HTTPBackendRef{{
-					BackendRef: gatewayv1.BackendRef{BackendObjectReference: gatewayv1.BackendObjectReference{
-						Name: "regex-svc", Port: new(gatewayv1.PortNumber(8080)),
-					}},
+
+					Name: "regex-svc", Port: new(gatewayv1.PortNumber(8080)),
 				}},
 			}},
 		},
@@ -231,7 +227,7 @@ func TestGatewayReconciler_GRPCRouteMatchFeatures(t *testing.T) {
 	servicePattern := `^mypkg\.Regex[0-9]+$`
 	methodPattern := `^Method[A-Z]$`
 	route := &gatewayv1.GRPCRoute{
-		ObjectMeta: metav1.ObjectMeta{Name: "test-grpc-match-features", Namespace: ns.Name},
+		Name: "test-grpc-match-features", Namespace: ns.Name,
 		Spec: gatewayv1.GRPCRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{{
 				Name: gatewayv1.ObjectName(gw.Name),
@@ -260,9 +256,8 @@ func TestGatewayReconciler_GRPCRouteMatchFeatures(t *testing.T) {
 					},
 				},
 				BackendRefs: []gatewayv1.GRPCBackendRef{{
-					BackendRef: gatewayv1.BackendRef{BackendObjectReference: gatewayv1.BackendObjectReference{
-						Name: "grpc-svc", Port: new(gatewayv1.PortNumber(9090)),
-					}},
+
+					Name: "grpc-svc", Port: new(gatewayv1.PortNumber(9090)),
 				}},
 			}},
 		},

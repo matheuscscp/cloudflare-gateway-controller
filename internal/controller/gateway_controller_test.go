@@ -49,10 +49,8 @@ func TestGatewayReconciler_AcceptedAndProgrammed(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gateway",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gateway",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -200,10 +198,8 @@ func TestGatewayReconciler_UnsupportedPort(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gateway-port",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gateway-port",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -253,10 +249,8 @@ func TestGatewayReconciler_UnsupportedProtocol(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gateway-tcp",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gateway-tcp",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -306,10 +300,8 @@ func TestGatewayReconciler_UnsupportedAddress(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-addr",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-addr",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Addresses: []gatewayv1.GatewaySpecAddress{
@@ -357,10 +349,8 @@ func TestGatewayReconciler_ListenerTLS(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-tls",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-tls",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -416,10 +406,8 @@ func TestGatewayReconciler_ListenerHostname(t *testing.T) {
 
 	hostname := gatewayv1.Hostname("example.com")
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-hostname",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-hostname",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -470,10 +458,8 @@ func TestGatewayReconciler_AllowedRoutesKinds(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-kinds",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-kinds",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -528,12 +514,10 @@ func TestGatewayReconciler_InvalidReconcileEveryAnnotation(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-interval",
-			Namespace: ns.Name,
-			Annotations: map[string]string{
-				apiv1.AnnotationReconcileEvery: "not-a-duration",
-			},
+		Name:      "test-gw-interval",
+		Namespace: ns.Name,
+		Annotations: map[string]string{
+			apiv1.AnnotationReconcileEvery: "not-a-duration",
 		},
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
@@ -580,10 +564,8 @@ func TestGatewayReconciler_Deletion(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gateway-delete",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gateway-delete",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -662,10 +644,8 @@ func TestGatewayReconciler_CrossNamespaceSecret(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gateway-cross-ns",
-			Namespace: nsB.Name,
-		},
+		Name:      "test-gateway-cross-ns",
+		Namespace: nsB.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -699,10 +679,8 @@ func TestGatewayReconciler_CrossNamespaceSecret(t *testing.T) {
 
 	// Create a ReferenceGrant in namespace A allowing Gateways from namespace B
 	refGrant := &gatewayv1beta1.ReferenceGrant{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "allow-gateway-secret",
-			Namespace: nsA.Name,
-		},
+		Name:      "allow-gateway-secret",
+		Namespace: nsA.Name,
 		Spec: gatewayv1beta1.ReferenceGrantSpec{
 			From: []gatewayv1beta1.ReferenceGrantFrom{
 				{
@@ -767,10 +745,8 @@ func TestGatewayReconciler_Infrastructure(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gateway-infra",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gateway-infra",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -840,9 +816,7 @@ func TestGatewayReconciler_GatewayClassNotReadyThenRecovers(t *testing.T) {
 
 	// Create a GatewayClass pointing to a nonexistent secret so it becomes not ready.
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gw-class-notready-recovers",
-		},
+		Name: "test-gw-class-notready-recovers",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 			ParametersRef: &gatewayv1.ParametersReference{
@@ -881,10 +855,8 @@ func TestGatewayReconciler_GatewayClassNotReadyThenRecovers(t *testing.T) {
 	})
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-httproute-notready-recovers",
-			Namespace: ns.Name,
-		},
+		Name:      "test-httproute-notready-recovers",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -898,12 +870,8 @@ func TestGatewayReconciler_GatewayClassNotReadyThenRecovers(t *testing.T) {
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "my-service",
-									Port: new(gatewayv1.PortNumber(8080)),
-								},
-							},
+							Name: "my-service",
+							Port: new(gatewayv1.PortNumber(8080)),
 						},
 					},
 				},
@@ -982,10 +950,8 @@ func TestGatewayReconciler_DeploymentPatches(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-deploy-patches",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-deploy-patches",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -1053,10 +1019,8 @@ func TestGatewayReconciler_DeploymentPatchesMultiple(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-patches-multi",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-patches-multi",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -1120,10 +1084,8 @@ func TestGatewayReconciler_DeploymentPatchesResourceRequests(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-patches-resources",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-patches-resources",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -1188,10 +1150,8 @@ func TestGatewayReconciler_DeploymentPatchesInvalidYAML(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-patches-invalid-yaml",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-patches-invalid-yaml",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -1256,10 +1216,8 @@ func TestGatewayReconciler_DeploymentPatchesInvalidOps(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-patches-invalid-ops",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-patches-invalid-ops",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -1342,10 +1300,8 @@ func TestGatewayReconciler_DeploymentPatchesPlacementOverride(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-patches-placement",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-patches-placement",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -1579,9 +1535,7 @@ func TestGatewayReconciler_GatewayClassNoParametersRef(t *testing.T) {
 
 	// Create a GatewayClass without parametersRef.
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gw-class-no-params",
-		},
+		Name: "test-gw-class-no-params",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 			// No ParametersRef.
@@ -1662,10 +1616,8 @@ func TestGatewayReconciler_InfrastructureParametersRefInvalidKind(t *testing.T) 
 
 	// Gateway with infrastructure.parametersRef.kind = "Secret" (invalid, only CGP allowed).
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-infra-invalid",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-infra-invalid",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -1955,10 +1907,8 @@ func TestGatewayReconciler_CloudflareDNSFindZoneError(t *testing.T) {
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{{Name: "example.com"}}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-dns-zone-err",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-dns-zone-err",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -1987,10 +1937,8 @@ func TestGatewayReconciler_CloudflareDNSFindZoneError(t *testing.T) {
 	testMock.findZoneIDErr = fmt.Errorf("zone lookup failed")
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-dns-zone-err",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-dns-zone-err",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2001,11 +1949,8 @@ func TestGatewayReconciler_CloudflareDNSFindZoneError(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -2055,10 +2000,8 @@ func TestGatewayReconciler_CloudflareDNSEnsureError(t *testing.T) {
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{{Name: "example.com"}}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-dns-ensure-err",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-dns-ensure-err",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -2087,10 +2030,8 @@ func TestGatewayReconciler_CloudflareDNSEnsureError(t *testing.T) {
 	testMock.ensureDNSErr = fmt.Errorf("DNS ensure failed")
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-dns-ensure-err",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-dns-ensure-err",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2101,11 +2042,8 @@ func TestGatewayReconciler_CloudflareDNSEnsureError(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -2211,10 +2149,8 @@ func TestGatewayReconciler_CloudflareListZoneIDsErrorDuringFinalization(t *testi
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{{Name: "example.com"}}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-list-zones-err",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-list-zones-err",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -2236,10 +2172,8 @@ func TestGatewayReconciler_CloudflareListZoneIDsErrorDuringFinalization(t *testi
 
 	// Create a route so DNS is "previously enabled".
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-list-zones-err",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-list-zones-err",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2250,11 +2184,8 @@ func TestGatewayReconciler_CloudflareListZoneIDsErrorDuringFinalization(t *testi
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -2372,10 +2303,8 @@ func TestGatewayReconciler_CloudflareListDNSCNAMEsError(t *testing.T) {
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{{Name: "example.com"}}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-list-cnames-err",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-list-cnames-err",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -2406,10 +2335,8 @@ func TestGatewayReconciler_CloudflareListDNSCNAMEsError(t *testing.T) {
 	testMock.listDNSCNAMEsByTargetErr = fmt.Errorf("list CNAMEs failed")
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-list-cnames-err",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-list-cnames-err",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2420,11 +2347,8 @@ func TestGatewayReconciler_CloudflareListDNSCNAMEsError(t *testing.T) {
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -2494,10 +2418,8 @@ func TestGatewayReconciler_CloudflareDeleteDNSCNAMEError(t *testing.T) {
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{{Name: "example.com"}}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-del-cname-err",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-del-cname-err",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -2593,10 +2515,8 @@ func TestGatewayReconciler_CloudflareDNSCleanupOnZoneRemovalError(t *testing.T) 
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{{Name: "example.com"}}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-zone-rm-err",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-zone-rm-err",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -2623,10 +2543,8 @@ func TestGatewayReconciler_CloudflareDNSCleanupOnZoneRemovalError(t *testing.T) 
 
 	// Create HTTPRoute with in-zone hostname.
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-route-zone-rm-err",
-			Namespace: ns.Name,
-		},
+		Name:      "test-route-zone-rm-err",
+		Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{
 				ParentRefs: []gatewayv1.ParentReference{
@@ -2637,11 +2555,8 @@ func TestGatewayReconciler_CloudflareDNSCleanupOnZoneRemovalError(t *testing.T) 
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
-						{BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "my-service", Port: new(gatewayv1.PortNumber(8080)),
-							},
-						}},
+						{
+							Name: "my-service", Port: new(gatewayv1.PortNumber(8080))},
 					},
 				},
 			},
@@ -2824,10 +2739,8 @@ func TestGatewayReconciler_DNSZoneChange(t *testing.T) {
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{{Name: "old.example.com"}}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-zone-change",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-zone-change",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -2900,10 +2813,8 @@ func TestGatewayReconciler_MultipleListeners(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-multi-listener",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-multi-listener",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
@@ -2951,10 +2862,8 @@ func TestGatewayReconciler_ParametersNotFound(t *testing.T) {
 
 	// Reference a non-existent CloudflareGatewayParameters.
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-params-not-found",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-params-not-found",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -2993,9 +2902,7 @@ func TestGatewayReconciler_CredentialsFromCGPSecretRef(t *testing.T) {
 
 	// Create a GatewayClass without credentials (no parametersRef).
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gw-class-cgp-secret",
-		},
+		Name: "test-gw-class-cgp-secret",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 		},
@@ -3020,10 +2927,8 @@ func TestGatewayReconciler_CredentialsFromCGPSecretRef(t *testing.T) {
 
 	// Create the credentials Secret that the CGP secretRef will point to.
 	cgpSecret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "cgp-creds",
-			Namespace: ns.Name,
-		},
+		Name:      "cgp-creds",
+		Namespace: ns.Name,
 		Data: map[string][]byte{
 			"CLOUDFLARE_API_TOKEN":  []byte("cgp-api-token"),
 			"CLOUDFLARE_ACCOUNT_ID": []byte("cgp-account-id"),
@@ -3037,10 +2942,8 @@ func TestGatewayReconciler_CredentialsFromCGPSecretRef(t *testing.T) {
 	})
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-cgp-secret",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-cgp-secret",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -3074,9 +2977,7 @@ func TestGatewayReconciler_CredentialsFromCGPSecretRefMissingKeys(t *testing.T) 
 	t.Cleanup(func() { _ = testClient.Delete(testCtx, ns) })
 
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gw-class-cgp-secret-missing",
-		},
+		Name: "test-gw-class-cgp-secret-missing",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 		},
@@ -3100,10 +3001,8 @@ func TestGatewayReconciler_CredentialsFromCGPSecretRefMissingKeys(t *testing.T) 
 
 	// Create Secret missing CLOUDFLARE_ACCOUNT_ID.
 	incomplete := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "cgp-creds-incomplete",
-			Namespace: ns.Name,
-		},
+		Name:      "cgp-creds-incomplete",
+		Namespace: ns.Name,
 		Data: map[string][]byte{
 			"CLOUDFLARE_API_TOKEN": []byte("token-only"),
 		},
@@ -3115,10 +3014,8 @@ func TestGatewayReconciler_CredentialsFromCGPSecretRefMissingKeys(t *testing.T) 
 	})
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-cgp-secret-missing",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-cgp-secret-missing",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -3175,10 +3072,8 @@ func TestGatewayReconciler_Replicas(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-replicas",
-			Namespace: ns.Name,
-		},
+		Name:      "test-replicas",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -3288,10 +3183,8 @@ func TestCGP_XValidation_DuplicateReplicaNames(t *testing.T) {
 	t.Cleanup(func() { _ = testClient.Delete(testCtx, ns) })
 
 	cgp := &apiv1.CloudflareGatewayParameters{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-dup-replicas",
-			Namespace: ns.Name,
-		},
+		Name:      "test-dup-replicas",
+		Namespace: ns.Name,
 		Spec: apiv1.CloudflareGatewayParametersSpec{
 			Tunnel: &apiv1.TunnelConfig{
 				Replicas: []apiv1.ReplicaConfig{
@@ -3314,10 +3207,8 @@ func TestCGP_XValidation_ZoneAndAffinityMutuallyExclusive(t *testing.T) {
 	t.Cleanup(func() { _ = testClient.Delete(testCtx, ns) })
 
 	cgp := &apiv1.CloudflareGatewayParameters{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-zone-affinity",
-			Namespace: ns.Name,
-		},
+		Name:      "test-zone-affinity",
+		Namespace: ns.Name,
 		Spec: apiv1.CloudflareGatewayParametersSpec{
 			Tunnel: &apiv1.TunnelConfig{
 				Replicas: []apiv1.ReplicaConfig{
@@ -3441,10 +3332,8 @@ func TestGatewayReconciler_CustomContainerResources(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-custom-resources",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-custom-resources",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -3507,10 +3396,8 @@ func TestGatewayReconciler_MinReadySeconds(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-min-ready",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-min-ready",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -3569,10 +3456,8 @@ func TestGatewayReconciler_DuplicateZonesRejected(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-dup-zones",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-dup-zones",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -3718,9 +3603,7 @@ func TestGatewayReconciler_CGPWithoutSecretRefFallsBackToGatewayClass(t *testing
 
 	// Create a GatewayClass WITHOUT parametersRef.
 	gc := &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-gc-cgp-fallback",
-		},
+		Name: "test-gc-cgp-fallback",
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: apiv1.ControllerName,
 		},
@@ -3739,10 +3622,8 @@ func TestGatewayReconciler_CGPWithoutSecretRefFallsBackToGatewayClass(t *testing
 	params := createTestParameters(g, "test-params-cgp-fallback", ns.Name, apiv1.CloudflareGatewayParametersSpec{})
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-cgp-fallback",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-cgp-fallback",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -3806,10 +3687,8 @@ func TestGatewayReconciler_ReplicaRemovalCleansUpStaleDeployment(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-replica-rm",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-replica-rm",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -4101,10 +3980,8 @@ func TestGatewayReconciler_TokenRotationCustomSchedule(t *testing.T) {
 	})
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      ns.Name + "-gw",
-			Namespace: ns.Name,
-		},
+		Name:      ns.Name + "-gw",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -4162,10 +4039,8 @@ func TestGatewayReconciler_TokenRotationDisabled(t *testing.T) {
 	})
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "tok-rot-disabled",
-			Namespace: ns.Name,
-		},
+		Name:      "tok-rot-disabled",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -4259,10 +4134,8 @@ func TestGatewayReconciler_InvalidRotationSchedule(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      ns.Name + "-gw",
-			Namespace: ns.Name,
-		},
+		Name:      ns.Name + "-gw",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -4361,10 +4234,8 @@ func TestGatewayReconciler_StartupProbe(t *testing.T) {
 	waitForGatewayClassReady(g, gc)
 
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gw-startup-probe",
-			Namespace: ns.Name,
-		},
+		Name:      "test-gw-startup-probe",
+		Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Listeners: []gatewayv1.Listener{
