@@ -44,6 +44,30 @@ PODINFO_CHART_VERSION="${PODINFO_CHART_VERSION:->=7.0.0, <8.0.0}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/e2e-lib.sh"
 
+# The OIDC discovery test needs the API server issuer and JWKS URL pointed at
+# the public HTTPRoute hostname. Other tests keep kind's default API server
+# configuration.
+OIDC_DISCOVERY_HOSTNAME="${OIDC_DISCOVERY_HOSTNAME:-oidc-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}}"
+if [ -z "${TEST:-}" ] || [ "${TEST}" = "test_kubernetes_oidc_discovery" ]; then
+    if [ -z "${KIND_CONFIG:-}" ]; then
+        KIND_CONFIG_TMP="$(mktemp)"
+        KIND_CONFIG="$KIND_CONFIG_TMP"
+        cat > "$KIND_CONFIG" <<EOF
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+- role: control-plane
+  kubeadmConfigPatches:
+  - |
+    kind: ClusterConfiguration
+    apiServer:
+      extraArgs:
+        service-account-issuer: "https://${OIDC_DISCOVERY_HOSTNAME}"
+        service-account-jwks-uri: "https://${OIDC_DISCOVERY_HOSTNAME}/openid/v1/jwks"
+EOF
+    fi
+fi
+
 validate_prerequisites
 setup_cluster
 register_cleanup
@@ -3192,6 +3216,63 @@ EOF
     helm uninstall spire-crds -n spire-crds
 }
 
+test_kubernetes_oidc_discovery() {
+    local hostname="$OIDC_DISCOVERY_HOSTNAME"
+    local gw_name="oidc-gw"
+    local route_name="oidc-route"
+
+    log "Creating Gateway '$gw_name'..."
+    kubectl apply -f - <<EOF
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: $gw_name
+  namespace: $TEST_NS
+spec:
+  gatewayClassName: cloudflare
+  listeners:
+  - name: https
+    protocol: HTTPS
+    port: 443
+EOF
+
+    retry 60 5 kubectl wait "gateway/$gw_name" -n "$TEST_NS"         --for=condition=Programmed --timeout=5s         || fail "$gw_name did not become Programmed"
+    pass "$gw_name is Programmed"
+
+    log "Creating HTTPRoute '$route_name' with virtual service annotation for '$hostname'..."
+    kubectl apply -f - <<EOF
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: $route_name
+  namespace: $TEST_NS
+  annotations:
+    cloudflare-gateway-controller.io/virtualService: kubernetes-oidc-discovery
+spec:
+  parentRefs:
+  - name: $gw_name
+  hostnames:
+  - "$hostname"
+EOF
+
+    log "Waiting for route config to include both OIDC discovery paths..."
+    retry 60 3 bash -c "route_config_has_hostname '$gw_name' '$hostname' '/.well-known/openid-configuration'"         || fail "route config does not contain /.well-known/openid-configuration"
+    retry 60 3 bash -c "route_config_has_hostname '$gw_name' '$hostname' '/openid/v1/jwks'"         || fail "route config does not contain /openid/v1/jwks"
+    pass "Route config has both OIDC discovery paths"
+
+    wait_for_cname "$hostname" "$TEST_TRAFFIC_ZONE_NAME"
+    wait_for_https "https://$hostname/.well-known/openid-configuration"
+
+    log "Creating default/default ServiceAccount token and verifying OIDC discovery..."
+    "$CFGWCTL" test oidc-discovery --issuer "https://$hostname"         || fail "OIDC discovery verification failed"
+    pass "ServiceAccount token verified via public OIDC discovery and JWKS"
+
+    log "Cleaning up Kubernetes OIDC discovery test..."
+    kubectl delete httproute "$route_name" -n "$TEST_NS" --ignore-not-found
+    kubectl delete gateway "$gw_name" -n "$TEST_NS" --ignore-not-found
+    retry 60 3 bash -c "! kubectl get gateway '$gw_name' -n '$TEST_NS' 2>/dev/null"         || fail "$gw_name still exists"
+}
+
 # ─── Run ──────────────────────────────────────────────────────────────────────
 
 run_tests \
@@ -3215,4 +3296,5 @@ run_tests \
     test_watch_gateway_token \
     test_podinfo \
     test_standard_tls_external_name \
-    test_spiffe_mtls
+    test_spiffe_mtls \
+    test_kubernetes_oidc_discovery

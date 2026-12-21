@@ -94,6 +94,10 @@ const (
 	// rolling restart when the tunnel token changes. The value is the
 	// SHA-256 hex digest of the token.
 	AnnotationTokenHash = GroupGateways + "/tokenHash"
+
+	// AnnotationVirtualService selects a controller-provided virtual service
+	// for an HTTPRoute instead of routing to backendRefs.
+	AnnotationVirtualService = Group + "/virtualService"
 )
 
 // Labels.
@@ -130,6 +134,8 @@ const (
 const (
 	AnnotationReconcileEnabled  = "enabled"
 	AnnotationReconcileDisabled = "disabled"
+
+	VirtualServiceKubernetesOIDCDiscovery = "kubernetes-oidc-discovery"
 )
 
 // Reconciliation defaults.

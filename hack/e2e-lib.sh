@@ -217,12 +217,13 @@ wait_for_spiffeid() {
 # curl error (DNS failures, connection refused, SSL errors, HTTP status) on
 # every attempt so you can debug in real time instead of waiting for a timeout.
 wait_for_https() {
-    local hostname="${1#https://}"
+    local url="$1"
+    local hostname="${url#https://}"
     hostname="${hostname%%/*}"
-    log "Waiting for HTTPS endpoint to be reachable at '$hostname'..."
+    log "Waiting for HTTPS endpoint to be reachable at '$url'..."
     for i in $(seq 1 60); do
         local output
-        output=$(curl -sS --connect-timeout 5 --max-time 10 -o /dev/null -w '\nHTTP %{http_code}' "https://$hostname/" 2>&1 || true)
+        output=$(curl -sS --connect-timeout 5 --max-time 10 -o /dev/null -w '\nHTTP %{http_code}' "$url" 2>&1 || true)
         printf "  attempt %d/60: %s\n" "$i" "$output"
         if [[ "$output" == *"HTTP 2"* ]]; then
             pass "HTTPS endpoint reachable"
@@ -270,6 +271,9 @@ setup_cluster() {
 
 # cleanup deletes the kind cluster if we created it and stops the log stream.
 cleanup() {
+    if [ -n "${KIND_CONFIG_TMP:-}" ]; then
+        rm -f "$KIND_CONFIG_TMP"
+    fi
     if [ -n "$_LOG_STREAM_PID" ]; then
         kill "$_LOG_STREAM_PID" 2>/dev/null || true
         wait "$_LOG_STREAM_PID" 2>/dev/null || true

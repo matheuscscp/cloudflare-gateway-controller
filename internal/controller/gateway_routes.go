@@ -679,8 +679,90 @@ func (r *GatewayReconciler) updateDeniedRouteStatus(ctx context.Context, gw *gat
 // validateHTTPRoute checks that the HTTPRoute only uses features supported by
 // Cloudflare tunnels. Returns a list of unsupported feature descriptions,
 // or nil if valid.
+func isDefaultVirtualServiceRuleMatches(matches []gatewayv1.HTTPRouteMatch) bool {
+	if len(matches) == 0 {
+		return true
+	}
+	if len(matches) != 1 {
+		return false
+	}
+	m := matches[0]
+	if len(m.Headers) > 0 || len(m.QueryParams) > 0 || m.Method != nil {
+		return false
+	}
+	if m.Path == nil {
+		return true
+	}
+	if m.Path.Type != nil && *m.Path.Type != gatewayv1.PathMatchPathPrefix {
+		return false
+	}
+	if m.Path.Value != nil && *m.Path.Value != "/" {
+		return false
+	}
+	return true
+}
+
+func validateHTTPRouteMatch(m gatewayv1.HTTPRouteMatch, i, j int) []string {
+	var issues []string
+	for k, header := range m.Headers {
+		headerType := gatewayv1.HeaderMatchExact
+		if header.Type != nil {
+			headerType = *header.Type
+		}
+		switch headerType {
+		case gatewayv1.HeaderMatchExact:
+		case gatewayv1.HeaderMatchRegularExpression:
+			if err := validateMatchRegex(header.Value); err != nil {
+				issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].headers[%d].value %q is not a valid regular expression: %v", i, j, k, header.Value, err))
+			}
+		default:
+			issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].headers[%d].type %q is not supported", i, j, k, headerType))
+		}
+	}
+	for k, query := range m.QueryParams {
+		queryType := gatewayv1.QueryParamMatchExact
+		if query.Type != nil {
+			queryType = *query.Type
+		}
+		switch queryType {
+		case gatewayv1.QueryParamMatchExact:
+		case gatewayv1.QueryParamMatchRegularExpression:
+			if err := validateMatchRegex(query.Value); err != nil {
+				issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].queryParams[%d].value %q is not a valid regular expression: %v", i, j, k, query.Value, err))
+			}
+		default:
+			issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].queryParams[%d].type %q is not supported", i, j, k, queryType))
+		}
+	}
+	if m.Path != nil && m.Path.Type != nil {
+		switch *m.Path.Type {
+		case gatewayv1.PathMatchPathPrefix, gatewayv1.PathMatchExact:
+		case gatewayv1.PathMatchRegularExpression:
+			if m.Path.Value == nil {
+				issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].path.value is required for RegularExpression", i, j))
+			} else if err := validateMatchRegex(*m.Path.Value); err != nil {
+				issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].path.value %q is not a valid regular expression: %v", i, j, *m.Path.Value, err))
+			}
+		default:
+			issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].path.type %q is not supported", i, j, *m.Path.Type))
+		}
+	}
+	return issues
+}
+
 func validateHTTPRoute(route *gatewayv1.HTTPRoute) []string {
 	var issues []string
+	virtualService := false
+	if value, ok := route.Annotations[apiv1.AnnotationVirtualService]; ok {
+		if value != apiv1.VirtualServiceKubernetesOIDCDiscovery {
+			issues = append(issues, fmt.Sprintf("metadata.annotations[%s]: unsupported virtual service %q", apiv1.AnnotationVirtualService, value))
+		} else {
+			virtualService = true
+		}
+	}
+	if virtualService && len(route.Spec.Rules) > 1 {
+		issues = append(issues, "spec.rules: at most one rule is allowed for virtual services")
+	}
 	for i, ref := range route.Spec.ParentRefs {
 		if ref.Port != nil {
 			issues = append(issues, fmt.Sprintf("spec.parentRefs[%d].port is not supported", i))
@@ -696,7 +778,14 @@ func validateHTTPRoute(route *gatewayv1.HTTPRoute) []string {
 		if rule.Retry != nil {
 			issues = append(issues, fmt.Sprintf("spec.rules[%d].retry is not supported", i))
 		}
-		if len(rule.BackendRefs) == 0 {
+		if virtualService {
+			if len(rule.BackendRefs) > 0 {
+				issues = append(issues, fmt.Sprintf("spec.rules[%d].backendRefs must be empty for virtual services", i))
+			}
+			if !isDefaultVirtualServiceRuleMatches(rule.Matches) {
+				issues = append(issues, fmt.Sprintf("spec.rules[%d].matches must be empty or the default PathPrefix / for virtual services", i))
+			}
+		} else if len(rule.BackendRefs) == 0 {
 			issues = append(issues, fmt.Sprintf("spec.rules[%d].backendRefs: at least one backend is required", i))
 		}
 		for j, ref := range rule.BackendRefs {
@@ -716,49 +805,7 @@ func validateHTTPRoute(route *gatewayv1.HTTPRoute) []string {
 			}
 		}
 		for j, m := range rule.Matches {
-			for k, header := range m.Headers {
-				headerType := gatewayv1.HeaderMatchExact
-				if header.Type != nil {
-					headerType = *header.Type
-				}
-				switch headerType {
-				case gatewayv1.HeaderMatchExact:
-				case gatewayv1.HeaderMatchRegularExpression:
-					if err := validateMatchRegex(header.Value); err != nil {
-						issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].headers[%d].value %q is not a valid regular expression: %v", i, j, k, header.Value, err))
-					}
-				default:
-					issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].headers[%d].type %q is not supported", i, j, k, headerType))
-				}
-			}
-			for k, query := range m.QueryParams {
-				queryType := gatewayv1.QueryParamMatchExact
-				if query.Type != nil {
-					queryType = *query.Type
-				}
-				switch queryType {
-				case gatewayv1.QueryParamMatchExact:
-				case gatewayv1.QueryParamMatchRegularExpression:
-					if err := validateMatchRegex(query.Value); err != nil {
-						issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].queryParams[%d].value %q is not a valid regular expression: %v", i, j, k, query.Value, err))
-					}
-				default:
-					issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].queryParams[%d].type %q is not supported", i, j, k, queryType))
-				}
-			}
-			if m.Path != nil && m.Path.Type != nil {
-				switch *m.Path.Type {
-				case gatewayv1.PathMatchPathPrefix, gatewayv1.PathMatchExact:
-				case gatewayv1.PathMatchRegularExpression:
-					if m.Path.Value == nil {
-						issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].path.value is required for RegularExpression", i, j))
-					} else if err := validateMatchRegex(*m.Path.Value); err != nil {
-						issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].path.value %q is not a valid regular expression: %v", i, j, *m.Path.Value, err))
-					}
-				default:
-					issues = append(issues, fmt.Sprintf("spec.rules[%d].matches[%d].path.type %q is not supported", i, j, *m.Path.Type))
-				}
-			}
+			issues = append(issues, validateHTTPRouteMatch(m, i, j)...)
 		}
 	}
 	return issues

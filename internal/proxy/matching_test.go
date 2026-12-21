@@ -12,6 +12,7 @@ import (
 
 	. "github.com/onsi/gomega"
 
+	apiv1 "github.com/matheuscscp/cloudflare-gateway-controller/api/v1"
 	"github.com/matheuscscp/cloudflare-gateway-controller/internal/proxy"
 )
 
@@ -361,6 +362,35 @@ func TestConfigParse_MatchValidation(t *testing.T) {
 			route: proxy.Route{
 				Hostname:   "app.example.com",
 				GRPCMethod: &proxy.GRPCMethodMatch{Service: "pkg.Service"},
+			},
+		},
+		{
+			name: "virtual service wrong path",
+			route: proxy.Route{
+				Hostname:       "app.example.com",
+				PathPrefix:     "/other",
+				PathType:       proxy.PathMatchTypeExact,
+				VirtualService: apiv1.VirtualServiceKubernetesOIDCDiscovery,
+			},
+		},
+		{
+			name: "virtual service with backends",
+			route: proxy.Route{
+				Hostname:       "app.example.com",
+				PathPrefix:     proxy.PathKubernetesOIDCConfiguration,
+				PathType:       proxy.PathMatchTypeExact,
+				VirtualService: apiv1.VirtualServiceKubernetesOIDCDiscovery,
+				Backends:       []proxy.Backend{{Service: "http://backend:8080", Weight: 1}},
+			},
+		},
+		{
+			name: "virtual service with method match",
+			route: proxy.Route{
+				Hostname:       "app.example.com",
+				PathPrefix:     proxy.PathKubernetesOIDCConfiguration,
+				PathType:       proxy.PathMatchTypeExact,
+				VirtualService: apiv1.VirtualServiceKubernetesOIDCDiscovery,
+				Method:         http.MethodGet,
 			},
 		},
 	}

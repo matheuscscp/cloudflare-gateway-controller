@@ -21,6 +21,7 @@ func newTestCmd() *cobra.Command {
 	cmd.AddCommand(newTestServeCmd())
 	cmd.AddCommand(newTestLoadCmd())
 	cmd.AddCommand(newTestSessionCmd())
+	cmd.AddCommand(newTestOIDCDiscoveryCmd())
 
 	return cmd
 }

@@ -16,7 +16,8 @@ annotations, conditions, and the references it checks.
   reconciliation, and on-demand token rotation via annotations.
 - [HTTPRoute](HTTPRoute.md) — Routes HTTP traffic to backend Services by hostname
   and path. Supports traffic splitting, session persistence, DNS CNAME
-  management, and backend TLS (standard TLS or SPIFFE mTLS) via BackendTLSPolicy.
+  management, backend TLS (standard TLS or SPIFFE mTLS) via BackendTLSPolicy,
+  and a Kubernetes OIDC discovery virtual service.
 - [GRPCRoute](GRPCRoute.md) — Routes gRPC traffic to backend Services by
   hostname. Supports traffic splitting, session persistence, DNS CNAME
   management, and backend TLS (standard TLS or SPIFFE mTLS) via BackendTLSPolicy.

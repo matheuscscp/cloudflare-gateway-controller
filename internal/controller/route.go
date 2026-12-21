@@ -57,6 +57,17 @@ type proxyRouteMatch struct {
 	grpcMethod  *proxy.GRPCMethodMatch
 }
 
+func isKubernetesOIDCDiscoveryRoute(route *gatewayv1.HTTPRoute) bool {
+	return route.Annotations[apiv1.AnnotationVirtualService] == apiv1.VirtualServiceKubernetesOIDCDiscovery
+}
+
+func virtualServiceProxyMatches() []proxyRouteMatch {
+	return []proxyRouteMatch{
+		{pathPrefix: proxy.PathKubernetesOIDCConfiguration, pathType: proxy.PathMatchTypeExact},
+		{pathPrefix: proxy.PathKubernetesOIDCJWKS, pathType: proxy.PathMatchTypeExact},
+	}
+}
+
 func httpRouteProxyMatches(rule gatewayv1.HTTPRouteRule) []proxyRouteMatch {
 	if len(rule.Matches) == 0 {
 		return []proxyRouteMatch{{}}
@@ -145,8 +156,7 @@ func (h *httpRouteObject) validate() []string      { return validateHTTPRoute(h.
 
 func (h *httpRouteObject) hostnamePathKeys() []hostnamePathKey {
 	var keys []hostnamePathKey
-	for _, rule := range h.route.Spec.Rules {
-		matches := httpRouteProxyMatches(rule)
+	addKeys := func(matches []proxyRouteMatch) {
 		for _, match := range matches {
 			for _, hostname := range h.route.Spec.Hostnames {
 				keys = append(keys, hostnamePathKeyFromRoute(proxy.Route{
@@ -160,6 +170,13 @@ func (h *httpRouteObject) hostnamePathKeys() []hostnamePathKey {
 			}
 		}
 	}
+	if isKubernetesOIDCDiscoveryRoute(h.route) {
+		addKeys(virtualServiceProxyMatches())
+		return keys
+	}
+	for _, rule := range h.route.Spec.Rules {
+		addKeys(httpRouteProxyMatches(rule))
+	}
 	return keys
 }
 
@@ -168,6 +185,21 @@ func (h *httpRouteObject) buildProxyRoutes(ctx context.Context, r client.Reader)
 	ownerKind := h.routeKind()
 	var routes []proxy.Route
 	var allDeniedRefs []string
+	if isKubernetesOIDCDiscoveryRoute(h.route) {
+		for _, match := range virtualServiceProxyMatches() {
+			for _, hostname := range h.route.Spec.Hostnames {
+				routes = append(routes, proxy.Route{
+					Hostname:       string(hostname),
+					PathPrefix:     match.pathPrefix,
+					PathType:       match.pathType,
+					VirtualService: apiv1.VirtualServiceKubernetesOIDCDiscovery,
+					Owner:          owner,
+					OwnerKind:      ownerKind,
+				})
+			}
+		}
+		return routes, nil, nil
+	}
 	for _, rule := range h.route.Spec.Rules {
 		if len(rule.BackendRefs) == 0 {
 			continue
@@ -295,6 +327,9 @@ func (g *grpcRouteObject) buildProxyRoutes(ctx context.Context, r client.Reader)
 // or nil if valid.
 func validateGRPCRoute(route *gatewayv1.GRPCRoute) []string {
 	var issues []string
+	if _, ok := route.Annotations[apiv1.AnnotationVirtualService]; ok {
+		issues = append(issues, fmt.Sprintf("metadata.annotations[%s] is not supported on GRPCRoute", apiv1.AnnotationVirtualService))
+	}
 	for i, ref := range route.Spec.ParentRefs {
 		if ref.Port != nil {
 			issues = append(issues, fmt.Sprintf("spec.parentRefs[%d].port is not supported", i))

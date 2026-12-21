@@ -185,6 +185,29 @@ all options.
 
 ## Features
 
+**Kubernetes OIDC discovery:** Expose the local Kubernetes API server OIDC
+discovery endpoints through the Cloudflare tunnel with one annotated HTTPRoute —
+no `backendRefs` or `BackendTLSPolicy` required:
+
+```yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: kubernetes-oidc
+  namespace: default
+  annotations:
+    cloudflare-gateway-controller.io/virtualService: kubernetes-oidc-discovery
+spec:
+  parentRefs:
+  - name: my-gateway
+  hostnames:
+  - oidc.example.com
+```
+
+The tunnel serves `/.well-known/openid-configuration` and `/openid/v1/jwks` using its
+in-cluster API server CA and ServiceAccount token. See
+[HTTPRoute](docs/api/v1/HTTPRoute.md#kubernetes-oidc-discovery-virtual-service).
+
 **SPIFFE mTLS to backends:** Tunnel pods can fetch X.509-SVIDs and trust bundles from a
 SPIFFE Workload API and authenticate backend Services with SPIFFE mTLS. Configure
 `spec.tunnel.spiffe.workloadAPI` in `CloudflareGatewayParameters` (with optional SPIFFE
