@@ -39,6 +39,7 @@ SPIFFE_TRUST_DOMAIN="${SPIFFE_TRUST_DOMAIN:-example.org}"
 SPIRE_CRDS_CHART_VERSION="${SPIRE_CRDS_CHART_VERSION:-0.6.1}"
 SPIRE_CHART_VERSION="${SPIRE_CHART_VERSION:-0.30.3}"
 PODINFO_CHART_VERSION="${PODINFO_CHART_VERSION:->=7.0.0, <8.0.0}"
+FLAGGER_CHART_VERSION="${FLAGGER_CHART_VERSION:-1.45.0}"
 
 # Source shared library.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -3273,6 +3274,297 @@ EOF
     retry 60 3 bash -c "! kubectl get gateway '$gw_name' -n '$TEST_NS' 2>/dev/null"         || fail "$gw_name still exists"
 }
 
+test_flagger_progressive_delivery() {
+    local hostname="flagger-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
+    local gw_name="flagger-gw"
+    local canary_name="flagger-podinfo"
+    local primary_name="flagger-podinfo-primary"
+    local canary_svc="flagger-podinfo-canary"
+
+    flagger_route_weight() {
+        local suffix="$1"
+        kubectl get configmap "gateway-${gw_name}" -n "$TEST_NS" \
+            -o jsonpath='{.data.config\.yaml}' 2>/dev/null \
+            | yq -r '.routes[] | select(.hostname == "'"$hostname"'") | .backends[] | select(.service | contains("'"${canary_name}-${suffix}"'.")) | .weight' 2>/dev/null \
+            | head -n 1
+    }
+
+    flagger_httproute_weight() {
+        local suffix="$1"
+        kubectl get httproute "$canary_name" -n "$TEST_NS" -o json 2>/dev/null \
+            | jq -r --arg name "${canary_name}-${suffix}" \
+                '.spec.rules[].backendRefs[] | select(.name == $name) | .weight' \
+            | head -n 1
+    }
+
+    log "Installing Flagger ${FLAGGER_CHART_VERSION} with Gateway API provider and built-in Prometheus..."
+    helm repo add flagger https://flagger.app 2>/dev/null || true
+    helm repo update flagger
+    helm upgrade --install flagger flagger/flagger \
+        --namespace flagger-system \
+        --create-namespace \
+        --version "$FLAGGER_CHART_VERSION" \
+        --set meshProvider=gatewayapi:v1 \
+        --set prometheus.install=true \
+        --wait --timeout 180s
+    pass "Flagger installed"
+
+    log "Creating Gateway '$gw_name' (bare Secret)..."
+    kubectl apply -f - <<EOF
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: $gw_name
+  namespace: $TEST_NS
+spec:
+  gatewayClassName: cloudflare
+  listeners:
+  - name: https
+    protocol: HTTPS
+    port: 443
+EOF
+
+    retry 60 5 kubectl wait "gateway/$gw_name" -n "$TEST_NS" \
+        --for=condition=Programmed --timeout=5s \
+        || fail "$gw_name did not become Programmed"
+    pass "$gw_name is Programmed"
+
+    log "Deploying podinfo target Deployment for Flagger..."
+    kubectl apply -f - <<EOF
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: $canary_name
+  namespace: $TEST_NS
+  labels:
+    app: $canary_name
+spec:
+  replicas: 1
+  minReadySeconds: 5
+  progressDeadlineSeconds: 60
+  selector:
+    matchLabels:
+      app: $canary_name
+  template:
+    metadata:
+      labels:
+        app: $canary_name
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9797"
+    spec:
+      containers:
+      - name: podinfod
+        image: ghcr.io/stefanprodan/podinfo:6.0.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 9898
+          protocol: TCP
+        - name: http-metrics
+          containerPort: 9797
+          protocol: TCP
+        command:
+        - ./podinfo
+        - --port=9898
+        - --port-metrics=9797
+        - --level=info
+        - --random-delay=false
+        - --random-error=false
+        env:
+        - name: PODINFO_UI_MESSAGE
+          value: "flagger-primary"
+        - name: PODINFO_UI_COLOR
+          value: "#34577c"
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: http
+          initialDelaySeconds: 3
+          periodSeconds: 3
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+EOF
+
+    log "Creating Flagger Canary '$canary_name'..."
+    kubectl apply -f - <<EOF
+apiVersion: flagger.app/v1beta1
+kind: Canary
+metadata:
+  name: $canary_name
+  namespace: $TEST_NS
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: $canary_name
+  progressDeadlineSeconds: 180
+  service:
+    port: 9898
+    targetPort: 9898
+    hosts:
+    - "$hostname"
+    gatewayRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      namespace: $TEST_NS
+      name: $gw_name
+  analysis:
+    interval: 15s
+    threshold: 2
+    maxWeight: 50
+    stepWeight: 50
+    metrics:
+    - name: request-success-rate
+      thresholdRange:
+        min: 99
+      interval: 15s
+    - name: request-duration
+      thresholdRange:
+        max: 5000
+      interval: 15s
+EOF
+
+    retry 120 2 bash -c "test \"\$(kubectl get canary '$canary_name' -n '$TEST_NS' -o jsonpath='{.status.phase}')\" = Initialized" \
+        || fail "Flagger Canary did not become Initialized"
+    pass "Flagger Canary is Initialized"
+
+    log "Waiting for Flagger-generated HTTPRoute to reach route config..."
+    retry 60 3 bash -c "route_config_has_hostname '$gw_name' '$hostname'" \
+        || fail "route config does not contain hostname $hostname"
+    retry 60 3 bash -c "kubectl get httproute '$canary_name' -n '$TEST_NS' -o json | jq -e '[.status.parents[]?.conditions[]? | select(.type == \"Accepted\" and .status == \"True\")] | length > 0' >/dev/null" \
+        || fail "Flagger-generated HTTPRoute is not Accepted"
+    pass "Flagger HTTPRoute is Accepted and present in route config"
+
+    wait_for_cname "$hostname" "$TEST_TRAFFIC_ZONE_NAME"
+    wait_for_https "https://$hostname/api/info"
+    retry 30 2 bash -c "curl -fsS --connect-timeout 5 --max-time 10 'https://$hostname/api/info' | jq -e '.message == \"flagger-primary\"' >/dev/null" \
+        || fail "initial public endpoint did not serve primary message"
+    pass "Initial public endpoint serves primary version"
+
+    log "Verifying initial route config weights..."
+    local initial_primary initial_canary
+    initial_primary=$(flagger_route_weight primary || true)
+    initial_canary=$(flagger_route_weight canary || true)
+    [ "$initial_primary" = "100" ] && [ "$initial_canary" = "0" ] \
+        || fail "expected initial route weights 100/0, got ${initial_primary:-?}/${initial_canary:-?}"
+    pass "Initial route config weights are primary=100 canary=0"
+
+    log "Starting continuous traffic and response sampler..."
+    local load_log sampler_log load_pid sampler_pid
+    load_log=$(mktemp)
+    sampler_log=$(mktemp)
+    "$CFGWCTL" test load --url "https://$hostname/api/info" --duration 3m --concurrency 10 >"$load_log" 2>&1 &
+    load_pid=$!
+    (
+        while true; do
+            curl -fsS --connect-timeout 3 --max-time 5 "https://$hostname/api/info" 2>/dev/null \
+                | jq -r '.message // empty' >>"$sampler_log" 2>/dev/null || true
+            sleep 0.2
+        done
+    ) &
+    sampler_pid=$!
+    sleep 5
+
+    log "Triggering canary by changing podinfo message to 'flagger-canary'..."
+    kubectl set env deployment/"$canary_name" -n "$TEST_NS" PODINFO_UI_MESSAGE=flagger-canary
+
+    local observed_weights="" http_primary http_canary route_primary route_canary
+    for i in $(seq 1 120); do
+        http_primary=$(flagger_httproute_weight primary || true)
+        http_canary=$(flagger_httproute_weight canary || true)
+        if [[ "$http_primary" =~ ^[0-9]+$ ]] && [[ "$http_canary" =~ ^[0-9]+$ ]] && \
+            [ "$http_canary" -gt 0 ] && [ "$http_canary" -lt 100 ]; then
+            route_primary=$(flagger_route_weight primary || true)
+            route_canary=$(flagger_route_weight canary || true)
+            if [ "$route_primary" = "$http_primary" ] && [ "$route_canary" = "$http_canary" ]; then
+                observed_weights="HTTPRoute=${http_primary}/${http_canary} routeConfig=${route_primary}/${route_canary}"
+                break
+            fi
+        fi
+        sleep 1
+    done
+    [ -n "$observed_weights" ] \
+        || fail "did not observe Flagger intermediate HTTPRoute weights reflected in route config"
+    pass "Flagger weight shift reached proxy route config: $observed_weights"
+
+    retry 180 2 bash -c "test \"\$(kubectl get canary '$canary_name' -n '$TEST_NS' -o jsonpath='{.status.phase}')\" = Succeeded" \
+        || fail "Flagger Canary did not reach Succeeded"
+    pass "Flagger Canary reached Succeeded"
+
+    kill "$sampler_pid" 2>/dev/null || true
+    wait "$sampler_pid" 2>/dev/null || true
+    kill -TERM "$load_pid" 2>/dev/null || true
+    if ! wait "$load_pid"; then
+        cat "$load_log"
+        fail "load generator reported errors during canary"
+    fi
+    grep -q "2xx:" "$load_log" || fail "load generator produced no results"
+    grep -q "5xx: 0" "$load_log" || fail "load generator saw 5xx responses: $(cat "$load_log")"
+    grep -q "other/errors: 0" "$load_log" || fail "load generator saw connection/other errors: $(cat "$load_log")"
+    pass "Continuous traffic completed with zero errors during canary"
+
+    grep -qx "flagger-primary" "$sampler_log" \
+        || fail "public traffic never reached primary during canary"
+    grep -qx "flagger-canary" "$sampler_log" \
+        || fail "public traffic never reached canary during canary"
+    pass "Public traffic observed both primary and canary versions during weight shift"
+
+    local final_primary="" final_canary=""
+    for i in $(seq 1 60); do
+        final_primary=$(flagger_route_weight primary || true)
+        final_canary=$(flagger_route_weight canary || true)
+        if [ "$final_primary" = "100" ] && [ "$final_canary" = "0" ]; then
+            break
+        fi
+        sleep 1
+    done
+    [ "$final_primary" = "100" ] && [ "$final_canary" = "0" ] \
+        || fail "expected final route weights 100/0, got ${final_primary:-?}/${final_canary:-?}"
+    pass "Final route config weights returned to primary=100 canary=0"
+
+    local final_phase final_weight
+    final_phase=$(kubectl get canary "$canary_name" -n "$TEST_NS" -o jsonpath='{.status.phase}')
+    final_weight=$(kubectl get canary "$canary_name" -n "$TEST_NS" -o jsonpath='{.status.canaryWeight}')
+    [ "$final_phase" = "Succeeded" ] || fail "unexpected final Canary phase: $final_phase"
+    [ -z "$final_weight" ] || [ "$final_weight" = "0" ] \
+        || fail "expected final Canary weight 0, got $final_weight"
+    pass "Canary status is Succeeded with weight 0"
+
+    retry 30 2 bash -c "kubectl get deployment '$primary_name' -n '$TEST_NS' -o json | jq -e '.spec.template.spec.containers[] | select(.name == \"podinfod\") | .env[] | select(.name == \"PODINFO_UI_MESSAGE\") | .value == \"flagger-canary\"' >/dev/null" \
+        || fail "primary Deployment did not receive canary spec"
+    pass "Primary Deployment received promoted canary spec"
+
+    local final_msg
+    for i in $(seq 1 20); do
+        final_msg=$(curl -fsS --connect-timeout 5 --max-time 10 "https://$hostname/api/info" | jq -r '.message // empty') \
+            || fail "final public request failed"
+        [ "$final_msg" = "flagger-canary" ] \
+            || fail "final public response served $final_msg, expected flagger-canary"
+    done
+    pass "All final public responses serve promoted canary version"
+
+    log "Cleaning up Flagger progressive delivery test..."
+    rm -f "$load_log" "$sampler_log"
+    kubectl delete canary "$canary_name" -n "$TEST_NS" --ignore-not-found --timeout=60s || true
+    kubectl delete httproute "$canary_name" -n "$TEST_NS" --ignore-not-found
+    kubectl delete deployment "$canary_name" "$primary_name" -n "$TEST_NS" --ignore-not-found
+    kubectl delete service "$canary_name" "$primary_name" "$canary_svc" -n "$TEST_NS" --ignore-not-found
+    kubectl delete gateway "$gw_name" -n "$TEST_NS" --ignore-not-found
+    retry 60 3 bash -c "! kubectl get gateway '$gw_name' -n '$TEST_NS' 2>/dev/null" \
+        || fail "$gw_name still exists"
+    helm uninstall flagger -n flagger-system 2>/dev/null || true
+    kubectl delete namespace flagger-system --ignore-not-found --wait=false 2>/dev/null || true
+}
+
 # ─── Run ──────────────────────────────────────────────────────────────────────
 
 run_tests \
@@ -3297,4 +3589,5 @@ run_tests \
     test_podinfo \
     test_standard_tls_external_name \
     test_spiffe_mtls \
-    test_kubernetes_oidc_discovery
+    test_kubernetes_oidc_discovery \
+    test_flagger_progressive_delivery

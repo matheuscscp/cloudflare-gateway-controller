@@ -670,3 +670,47 @@ server discovery endpoints through the Cloudflare tunnel.
 3. Wait for the DNS CNAME and public HTTPS endpoint.
 4. Run `cfgwctl test oidc-discovery --issuer https://<hostname>`.
 5. Delete the HTTPRoute and Gateway.
+
+## test_flagger_progressive_delivery
+
+Installs Flagger with the Gateway API v1 provider and its built-in Prometheus,
+then runs a progressive canary rollout of podinfo controlled by Flagger-created
+HTTPRoute backend weights.
+
+**Resources created:**
+- Flagger release (`flagger-system`) with Gateway API provider and Prometheus
+- `Gateway` with bare Secret (no CGP)
+- podinfo `Deployment` with Prometheus scrape annotations and mutable
+  `PODINFO_UI_MESSAGE`
+- Flagger `Canary` generating primary/canary Deployments, Services, and an
+  `HTTPRoute` attached to the Gateway
+
+**Cloudflare resources:** 1 tunnel, 1 DNS CNAME record.
+
+**Pass criteria:**
+- Flagger initializes the Canary and creates an accepted HTTPRoute.
+- Initial route config weights are primary=100, canary=0, and public traffic
+  serves only the primary message.
+- After changing `PODINFO_UI_MESSAGE`, Flagger shifts the HTTPRoute to
+  intermediate weights and the controller reflects the exact weights in the
+  Gateway route ConfigMap.
+- Public traffic reaches both primary and canary messages during the shift with
+  zero 5xx or connection errors.
+- Canary completes with `Succeeded`, weights return to primary=100/canary=0, the
+  primary Deployment receives the new spec, and all final public responses
+  serve the promoted canary message.
+
+**Steps:**
+
+1. Install Flagger with Gateway API provider and Prometheus.
+2. Create Gateway and podinfo Deployment/Canary; wait for Canary Initialized and
+   public HTTPS endpoint.
+3. Assert initial route weights and primary message.
+4. Start continuous public traffic and run request message sampling.
+5. Change podinfo message to trigger canary; assert intermediate HTTPRoute and
+   route ConfigMap weights match.
+6. Wait for Canary Succeeded; stop traffic and assert zero errors and both
+   messages observed.
+7. Assert final weights 100/0, promoted primary Deployment spec, and all final
+   responses serving the canary message.
+8. Delete Flagger and test resources.
