@@ -10,7 +10,7 @@ RUN go mod download
 COPY cmd/ cmd/
 COPY api/ api/
 COPY internal/ internal/
-RUN CGO_ENABLED=0 GOFIPS140=inprocess GOOS=$TARGETOS GOARCH=$TARGETARCH go build -o /cfgwctl ./cmd/cfgwctl
+RUN CGO_ENABLED=0 GOFIPS140=inprocess GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /cfgwctl ./cmd/cfgwctl
 
 FROM gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=builder /cfgwctl /cfgwctl
