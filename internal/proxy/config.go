@@ -14,6 +14,8 @@ import (
 	"time"
 
 	cryptov1 "github.com/fluxcd/pkg/apis/crypto/v1"
+
+	apiv1 "github.com/matheuscscp/cloudflare-gateway-controller/api/v1"
 )
 
 const (
@@ -37,6 +39,13 @@ const (
 
 	// MatchTypeRegularExpression matches a value with a regular expression.
 	MatchTypeRegularExpression = "RegularExpression"
+
+	// PathKubernetesOIDCConfiguration is the Kubernetes API server OIDC
+	// discovery configuration path.
+	PathKubernetesOIDCConfiguration = "/.well-known/openid-configuration"
+
+	// PathKubernetesOIDCJWKS is the Kubernetes API server OIDC JWKS path.
+	PathKubernetesOIDCJWKS = "/openid/v1/jwks"
 )
 
 // Config is the top-level proxy configuration, serialized as YAML
@@ -58,8 +67,29 @@ func compileFullRegex(pattern string) (*regexp.Regexp, error) {
 	return re, nil
 }
 
+func validateVirtualServiceRoute(route *Route, index int) error {
+	if route.VirtualService != apiv1.VirtualServiceKubernetesOIDCDiscovery {
+		return fmt.Errorf("route %d (%s): unsupported virtual service %q", index, route.Hostname, route.VirtualService)
+	}
+	if route.PathType != PathMatchTypeExact ||
+		(route.PathPrefix != PathKubernetesOIDCConfiguration && route.PathPrefix != PathKubernetesOIDCJWKS) {
+		return fmt.Errorf("route %d (%s): virtual service %q only supports exact Kubernetes OIDC paths", index, route.Hostname, route.VirtualService)
+	}
+	if route.Protocol != "" || len(route.Headers) > 0 || len(route.QueryParams) > 0 ||
+		route.Method != "" || route.GRPCMethod != nil || route.SessionPersistence != nil {
+		return fmt.Errorf("route %d (%s): virtual service %q does not support request match or session fields", index, route.Hostname, route.VirtualService)
+	}
+	if len(route.Backends) > 0 {
+		return fmt.Errorf("route %d (%s): virtual service %q must not define backends", index, route.Hostname, route.VirtualService)
+	}
+	return nil
+}
+
 func validateRouteMatch(route *Route, index int) error {
 	route.pathRegexp = nil
+	if route.VirtualService != "" {
+		return validateVirtualServiceRoute(route, index)
+	}
 	switch route.PathType {
 	case "", PathMatchTypePrefix, PathMatchTypeExact:
 	case PathMatchTypeRegularExpression:
@@ -331,9 +361,10 @@ type Route struct {
 	QueryParams        []QueryParamMatch   `json:"queryParams,omitempty"`
 	Method             string              `json:"method,omitempty"`     // exact HTTP method
 	GRPCMethod         *GRPCMethodMatch    `json:"grpcMethod,omitempty"` // exact gRPC service/method
-	Protocol           string              `json:"protocol,omitempty"`   // "" for HTTP, "grpc" for gRPC
-	Owner              string              `json:"owner,omitempty"`      // "namespace/name" of the owning route
-	OwnerKind          string              `json:"ownerKind,omitempty"`  // "HTTPRoute" or "GRPCRoute"
+	VirtualService     string              `json:"virtualService,omitempty"`
+	Protocol           string              `json:"protocol,omitempty"`  // "" for HTTP, "grpc" for gRPC
+	Owner              string              `json:"owner,omitempty"`     // "namespace/name" of the owning route
+	OwnerKind          string              `json:"ownerKind,omitempty"` // "HTTPRoute" or "GRPCRoute"
 	Backends           []Backend           `json:"backends"`
 	SessionPersistence *SessionPersistence `json:"sessionPersistence,omitempty"`
 

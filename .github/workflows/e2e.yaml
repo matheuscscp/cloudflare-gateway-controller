@@ -129,6 +129,7 @@ jobs:
           - test_podinfo
           - test_standard_tls_external_name
           - test_spiffe_mtls
+          - test_kubernetes_oidc_discovery
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

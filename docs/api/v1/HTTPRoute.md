@@ -48,6 +48,44 @@ The following fields are not supported and must not be set:
 - `spec.rules[*].retry`
 - `spec.rules[*].backendRefs[*].filters`
 
+### Kubernetes OIDC discovery virtual service
+
+Set the annotation
+`cloudflare-gateway-controller.io/virtualService: kubernetes-oidc-discovery`
+on an HTTPRoute to serve the local cluster's Kubernetes API server OIDC
+discovery documents without `backendRefs`, `BackendTLSPolicy`, or extra RBAC:
+
+```yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: kubernetes-oidc
+  annotations:
+    cloudflare-gateway-controller.io/virtualService: kubernetes-oidc-discovery
+spec:
+  parentRefs:
+    - name: my-gateway
+  hostnames:
+    - oidc.example.com
+```
+
+The controller synthesizes exact matches for
+`/.well-known/openid-configuration` and `/openid/v1/jwks`. The tunnel pod
+fetches these paths from the API server using its in-cluster client, cluster
+CA, and ServiceAccount token. The route may have no rules, or at most one rule
+with empty `backendRefs` and empty/default (`PathPrefix /`) `matches`.
+
+The Kubernetes API server must be configured to publish the route's public
+hostname as the issuer and JWKS URL:
+
+```text
+--service-account-issuer=https://<hostname>
+--service-account-jwks-uri=https://<hostname>/openid/v1/jwks
+```
+
+Normal HTTPRoute hostname, DNS, attachment, conflict, and status behavior
+still applies.
+
 ### Backend references
 
 - Only `core` `Service` backends are supported. Other `group`/`kind`

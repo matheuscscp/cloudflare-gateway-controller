@@ -637,3 +637,36 @@ podinfo over SPIFFE mTLS through a `BackendTLSPolicy`.
 8. Run `podcli check http` and `podcli check grpc` through the tunnel.
 9. Delete routes, policy, podinfo release, Gateway, parameters, ClusterSPIFFEIDs,
    and uninstall SPIRE.
+
+## test_kubernetes_oidc_discovery
+
+Creates the kind cluster with kube-apiserver `--service-account-issuer` and
+`--service-account-jwks-uri` pointed at the public HTTPRoute hostname, then
+verifies that the Kubernetes OIDC discovery virtual service exposes the API
+server discovery endpoints through the Cloudflare tunnel.
+
+**Resources created:**
+- `Gateway` with bare Secret (no CGP)
+- `HTTPRoute` with
+  `cloudflare-gateway-controller.io/virtualService: kubernetes-oidc-discovery`
+  and no rules/backendRefs
+- A short-lived token for the `default/default` ServiceAccount created via
+  client-go `TokenRequest`
+
+**Cloudflare resources:** 1 tunnel, 1 DNS CNAME record.
+
+**Pass criteria:**
+- Route config contains exact matches for `/.well-known/openid-configuration`
+  and `/openid/v1/jwks`.
+- `cfgwctl test oidc-discovery` fetches discovery through the public HTTPS URL,
+  verifies the ServiceAccount JWT cryptographically and validates `aud`, `iss`,
+  time claims, and `sub` (`system:serviceaccount:default:default`).
+
+**Steps:**
+
+1. Create the Gateway; wait for Programmed.
+2. Create the annotated HTTPRoute and verify both exact OIDC paths are in the
+   route config.
+3. Wait for the DNS CNAME and public HTTPS endpoint.
+4. Run `cfgwctl test oidc-discovery --issuer https://<hostname>`.
+5. Delete the HTTPRoute and Gateway.

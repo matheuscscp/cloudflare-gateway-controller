@@ -25,6 +25,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rs/zerolog"
 	"github.com/spiffe/go-spiffe/v2/mtls"
+	"k8s.io/client-go/kubernetes"
+
+	apiv1 "github.com/matheuscscp/cloudflare-gateway-controller/api/v1"
 )
 
 const (
@@ -74,6 +77,10 @@ type Proxy struct {
 	// configured.
 	spiffeSource mtls.Source
 
+	// kubeClient is the in-cluster Kubernetes client used by virtual services
+	// that serve Kubernetes API server endpoints.
+	kubeClient kubernetes.Interface
+
 	tlsTransportsMu sync.Mutex
 	tlsTransports   map[tlsTransportKey]*http.Transport
 }
@@ -86,6 +93,13 @@ type Option func(*Proxy)
 func WithSPIFFESource(source mtls.Source) Option {
 	return func(p *Proxy) {
 		p.spiffeSource = source
+	}
+}
+
+// WithKubernetesClient configures the Kubernetes client used by virtual services.
+func WithKubernetesClient(client kubernetes.Interface) Option {
+	return func(p *Proxy) {
+		p.kubeClient = client
 	}
 }
 
@@ -172,6 +186,9 @@ func (p *Proxy) resolveBackend(r *http.Request) (*Route, *Backend, bool, int64, 
 	if route == nil {
 		return nil, nil, false, 0, errNoRoute
 	}
+	if route.VirtualService != "" {
+		return route, nil, false, 0, nil
+	}
 
 	// Session persistence: try to resolve an existing session.
 	var backend *Backend
@@ -217,6 +234,11 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if route.VirtualService != "" {
+		p.serveVirtualService(w, r, route)
+		return
+	}
+
 	rt, err := p.transportFor(route, backend)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
@@ -248,6 +270,46 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	proxy.ServeHTTP(w, r)
 }
 
+// serveVirtualService handles a matched controller-provided virtual service.
+func (p *Proxy) serveVirtualService(w http.ResponseWriter, r *http.Request, route *Route) {
+	if route.VirtualService != apiv1.VirtualServiceKubernetesOIDCDiscovery {
+		http.Error(w, "unsupported virtual service", http.StatusBadGateway)
+		return
+	}
+	if p.kubeClient == nil {
+		http.Error(w, "kubernetes client is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	res := p.kubeClient.Discovery().RESTClient().Get().
+		AbsPath(r.URL.Path).
+		Do(r.Context())
+	var status int
+	var contentType string
+	res.StatusCode(&status)
+	res.ContentType(&contentType)
+	body, err := res.Raw()
+	if err != nil {
+		p.errorLog.Printf("virtual service %s: fetching %s: %v", route.VirtualService, r.URL.Path, err)
+		http.Error(w, "failed to fetch Kubernetes OIDC discovery document", http.StatusBadGateway)
+		return
+	}
+	if status == 0 {
+		status = http.StatusOK
+	}
+	if contentType != "" {
+		w.Header().Set("Content-Type", contentType)
+	}
+	w.WriteHeader(status)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(body)
+	}
+}
+
 // RoundTrip implements http.RoundTripper. It is called by cloudflared's origin
 // proxy for WebSocket upgrades and gRPC requests, which require direct control
 // over the HTTP round-trip (httputil.ReverseProxy's Hijack-based WebSocket
@@ -258,6 +320,9 @@ func (p *Proxy) RoundTrip(r *http.Request) (*http.Response, error) {
 	route, backend, sessionHit, sessionCreatedAt, err := p.resolveBackend(r)
 	if err != nil {
 		return nil, err
+	}
+	if route.VirtualService != "" {
+		return nil, fmt.Errorf("virtual service %q does not support streaming or gRPC", route.VirtualService)
 	}
 
 	r.URL.Scheme = backend.serviceURL.Scheme

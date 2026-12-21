@@ -48,10 +48,20 @@ func runTunnel(namespace, configMapName string) error {
 	// Single JSON logger for the entire tunnel process.
 	zlog := zerolog.New(os.Stdout).With().Timestamp().Logger()
 
+	// Initialize Kubernetes client.
+	cfg, err := rest.InClusterConfig()
+	if err != nil {
+		return fmt.Errorf("creating in-cluster config: %w", err)
+	}
+	clientset, err := kubernetes.NewForConfig(cfg)
+	if err != nil {
+		return fmt.Errorf("creating kubernetes clientset: %w", err)
+	}
+
 	// Initialize SPIFFE Workload API source when configured. The Workload API
 	// supplies both the tunnel pod's X.509-SVID and trust bundles and keeps
 	// them rotated automatically.
-	var proxyOpts []proxy.Option
+	proxyOpts := []proxy.Option{proxy.WithKubernetesClient(clientset)}
 	if os.Getenv(cfclient.SPIFFEEndpointSocketEnv) != "" {
 		spiffeSource, err := workloadapi.NewX509Source(ctx)
 		if err != nil {
@@ -62,16 +72,6 @@ func runTunnel(namespace, configMapName string) error {
 	}
 
 	p := proxy.NewProxy(&zlog, proxyOpts...)
-
-	// Initialize Kubernetes client.
-	cfg, err := rest.InClusterConfig()
-	if err != nil {
-		return fmt.Errorf("creating in-cluster config: %w", err)
-	}
-	clientset, err := kubernetes.NewForConfig(cfg)
-	if err != nil {
-		return fmt.Errorf("creating kubernetes clientset: %w", err)
-	}
 
 	// Start ConfigMap informer and wait for initial cache sync.
 	configMapWatcher := proxy.NewConfigMapWatcher(clientset, namespace, configMapName, proxy.RouteConfigMapKey, p, &zlog)
