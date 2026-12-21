@@ -2991,8 +2991,8 @@ test_spiffe_mtls() {
     local hostname="spiffe-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
     local gw_name="spiffe-gw"
     local podinfo_release="podinfo"
-    local podinfo_spiffe_id="spiffe://${SPIFFE_TRUST_DOMAIN}/ns/${TEST_NS}/sa/${podinfo_release}"
-    local tunnel_spiffe_id="spiffe://${SPIFFE_TRUST_DOMAIN}/ns/${TEST_NS}/sa/gateway-${gw_name}"
+    local podinfo_spiffe_id="spiffe://${SPIFFE_TRUST_DOMAIN}/backends/podinfo"
+    local tunnel_spiffe_id="spiffe://${SPIFFE_TRUST_DOMAIN}/gateways/${TEST_NS}/${gw_name}/tunnel"
 
     command -v podcli >/dev/null 2>&1 || fail "podcli not found in PATH"
 
@@ -3027,7 +3027,7 @@ metadata:
   name: spiffe-e2e-podinfo
 spec:
   className: spire-system-spire
-  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/backends/podinfo"
   podSelector:
     matchLabels:
       app.kubernetes.io/name: podinfo
@@ -3041,7 +3041,7 @@ metadata:
   name: spiffe-e2e-tunnel
 spec:
   className: spire-system-spire
-  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/gateways/${TEST_NS}/${gw_name}/tunnel"
   podSelector:
     matchLabels:
       app.kubernetes.io/name: cloudflared
