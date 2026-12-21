@@ -12,7 +12,8 @@
 # Optional environment variables:
 #   IMAGE              — controller image (default: cloudflare-gateway-controller:dev)
 #   CREDENTIALS_FILE   — path to credentials file (default: ./api.token)
-#   KIND_CLUSTER_NAME  — kind cluster name (default: cfgw-e2e)
+#   RESOURCE_PREFIX    — Cloudflare resource prefix (default: cfgwctrl-local-)
+#   KIND_CLUSTER_NAME  — kind cluster name (default: ${RESOURCE_PREFIX}e2e)
 #   CFGWCTL            — path to cfgwctl binary (default: ./bin/cfgwctl)
 #   REUSE_CLUSTER      — if "1", reuse existing kind cluster
 #   REUSE_CONTROLLER   — if "1", skip controller install if already running
@@ -25,7 +26,18 @@
 set -euo pipefail
 
 # Defaults.
-KIND_CLUSTER_NAME="${KIND_CLUSTER_NAME:-cfgw-e2e}"
+# RESOURCE_PREFIX partitions Cloudflare resources between concurrent e2e runs
+# and projects sharing an account. CI sets it to cfgwctrl-<github-run-id>-.
+RESOURCE_PREFIX="${RESOURCE_PREFIX:-cfgwctrl-local-}"
+if [[ "$RESOURCE_PREFIX" != *- ]]; then
+    echo "FATAL: RESOURCE_PREFIX must end with '-' ($RESOURCE_PREFIX)" >&2
+    exit 1
+fi
+KIND_CLUSTER_NAME="${KIND_CLUSTER_NAME:-${RESOURCE_PREFIX}e2e}"
+if [[ "$KIND_CLUSTER_NAME" != "${RESOURCE_PREFIX}"* ]]; then
+    echo "FATAL: KIND_CLUSTER_NAME must start with RESOURCE_PREFIX ($RESOURCE_PREFIX)" >&2
+    exit 1
+fi
 TEST_NS="${TEST_NS:-cfgw-e2e-test}"
 TEST_ZONE_NAME="${TEST_ZONE_NAME:-dev.cloudflare-gateway-controller.dev}"
 # Traffic tests need TLS-capable hostnames (*.zone). Cloudflare free Universal SSL
@@ -48,7 +60,7 @@ source "$SCRIPT_DIR/e2e-lib.sh"
 # The OIDC discovery test needs the API server issuer and JWKS URL pointed at
 # the public HTTPRoute hostname. Other tests keep kind's default API server
 # configuration.
-OIDC_DISCOVERY_HOSTNAME="${OIDC_DISCOVERY_HOSTNAME:-oidc-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}}"
+OIDC_DISCOVERY_HOSTNAME="${OIDC_DISCOVERY_HOSTNAME:-${RESOURCE_PREFIX}oidc-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}}"
 if [ -z "${TEST:-}" ] || [ "${TEST}" = "test_kubernetes_oidc_discovery" ]; then
     if [ -z "${KIND_CONFIG:-}" ]; then
         KIND_CONFIG_TMP="$(mktemp)"
@@ -80,7 +92,7 @@ ensure_gatewayclass
 # ─── Test functions ───────────────────────────────────────────────────────────
 
 test_gateway_lifecycle() {
-    local test_hostname="e2e-${TS: -6}.${TEST_ZONE_NAME}"
+    local test_hostname="${RESOURCE_PREFIX}e2e-${TS: -6}.${TEST_ZONE_NAME}"
 
     log "Creating CloudflareGatewayParameters 'test-params'..."
     kubectl apply -f - <<EOF
@@ -224,8 +236,8 @@ EOF
 }
 
 test_multi_routes() {
-    local hostname_a="a-${TS: -6}.${TEST_ZONE_NAME}"
-    local hostname_b="b-${TS: -6}.${TEST_ZONE_NAME}"
+    local hostname_a="${RESOURCE_PREFIX}a-${TS: -6}.${TEST_ZONE_NAME}"
+    local hostname_b="${RESOURCE_PREFIX}b-${TS: -6}.${TEST_ZONE_NAME}"
 
     log "Creating CloudflareGatewayParameters 'multi-route-params'..."
     kubectl apply -f - <<EOF
@@ -372,7 +384,7 @@ EOF
 }
 
 test_dns_default_all_zones() {
-    local dns_def_hostname="dd-${TS: -6}.${TEST_ZONE_NAME}"
+    local dns_def_hostname="${RESOURCE_PREFIX}dd-${TS: -6}.${TEST_ZONE_NAME}"
 
     log "Creating Gateway 'dns-def-gw' without CloudflareGatewayParameters..."
     kubectl apply -f - <<EOF
@@ -464,7 +476,7 @@ EOF
 }
 
 test_no_dns() {
-    local no_dns_hostname="nd-${TS: -6}.${TEST_ZONE_NAME}"
+    local no_dns_hostname="${RESOURCE_PREFIX}nd-${TS: -6}.${TEST_ZONE_NAME}"
 
     log "Creating CloudflareGatewayParameters 'no-dns-params' with DNS disabled (empty zones)..."
     kubectl apply -f - <<EOF
@@ -567,7 +579,7 @@ EOF
 }
 
 test_disabled_reconciliation() {
-    local disabled_hostname="dis-${TS: -6}.${TEST_ZONE_NAME}"
+    local disabled_hostname="${RESOURCE_PREFIX}dis-${TS: -6}.${TEST_ZONE_NAME}"
 
     log "Creating CloudflareGatewayParameters 'disabled-params'..."
     kubectl apply -f - <<EOF
@@ -692,7 +704,7 @@ EOF
 }
 
 test_dns_config_removal() {
-    local zone_rm_hostname="zrm-${TS: -6}.${TEST_ZONE_NAME}"
+    local zone_rm_hostname="${RESOURCE_PREFIX}zrm-${TS: -6}.${TEST_ZONE_NAME}"
 
     log "Creating CloudflareGatewayParameters 'zone-rm-params'..."
     kubectl apply -f - <<EOF
@@ -810,7 +822,7 @@ EOF
 }
 
 test_cluster_recreation() {
-    local test_hostname="rec-${TS: -6}.${TEST_ZONE_NAME}"
+    local test_hostname="${RESOURCE_PREFIX}rec-${TS: -6}.${TEST_ZONE_NAME}"
 
     log "Phase 1: Create Gateway + HTTPRoute in current cluster..."
 
@@ -1057,11 +1069,11 @@ test_multi_zone_dns() {
     fi
 
     # Hostnames in each of the 3 zones + one hostname matching no zone.
-    local hostname_z1="mz1-${TS: -6}.${TEST_ZONE_NAME}"
-    local hostname_z2="mz2-${TS: -6}.${TEST_ZONE_NAME_2}"
-    local hostname_z3="mz3-${TS: -6}.${TEST_ZONE_NAME_3}"
-    local hostname_z1b="mz1b-${TS: -6}.${TEST_ZONE_NAME}"
-    local hostname_none="mz-${TS: -6}.unmanaged.example"
+    local hostname_z1="${RESOURCE_PREFIX}mz1-${TS: -6}.${TEST_ZONE_NAME}"
+    local hostname_z2="${RESOURCE_PREFIX}mz2-${TS: -6}.${TEST_ZONE_NAME_2}"
+    local hostname_z3="${RESOURCE_PREFIX}mz3-${TS: -6}.${TEST_ZONE_NAME_3}"
+    local hostname_z1b="${RESOURCE_PREFIX}mz1b-${TS: -6}.${TEST_ZONE_NAME}"
+    local hostname_none="${RESOURCE_PREFIX}mz-${TS: -6}.unmanaged.example"
 
     # --- Phase 1: Start with zones 1 and 2 ---
     log "Creating CloudflareGatewayParameters 'multi-zone-params' with zones 1 and 2..."
@@ -1278,13 +1290,13 @@ test_multi_gateway_overlapping_zones() {
     #   gw-c: zones 2, 3    (overlaps with both)
     # Each gateway has unique hostnames in each of its zones (no hostname overlap).
 
-    local ha_z1="ova1-${TS: -6}.${TEST_ZONE_NAME}"
-    local ha_z2="ova2-${TS: -6}.${TEST_ZONE_NAME_2}"
-    local ha_z3="ova3-${TS: -6}.${TEST_ZONE_NAME_3}"
-    local hb_z1="ovb1-${TS: -6}.${TEST_ZONE_NAME}"
-    local hb_z2="ovb2-${TS: -6}.${TEST_ZONE_NAME_2}"
-    local hc_z2="ovc2-${TS: -6}.${TEST_ZONE_NAME_2}"
-    local hc_z3="ovc3-${TS: -6}.${TEST_ZONE_NAME_3}"
+    local ha_z1="${RESOURCE_PREFIX}ova1-${TS: -6}.${TEST_ZONE_NAME}"
+    local ha_z2="${RESOURCE_PREFIX}ova2-${TS: -6}.${TEST_ZONE_NAME_2}"
+    local ha_z3="${RESOURCE_PREFIX}ova3-${TS: -6}.${TEST_ZONE_NAME_3}"
+    local hb_z1="${RESOURCE_PREFIX}ovb1-${TS: -6}.${TEST_ZONE_NAME}"
+    local hb_z2="${RESOURCE_PREFIX}ovb2-${TS: -6}.${TEST_ZONE_NAME_2}"
+    local hc_z2="${RESOURCE_PREFIX}ovc2-${TS: -6}.${TEST_ZONE_NAME_2}"
+    local hc_z3="${RESOURCE_PREFIX}ovc3-${TS: -6}.${TEST_ZONE_NAME_3}"
 
     log "Creating CloudflareGatewayParameters for 3 gateways with overlapping zones..."
 
@@ -1549,7 +1561,7 @@ EOF
 }
 
 test_load_balancing() {
-    local hostname="lb-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
+    local hostname="${RESOURCE_PREFIX}lb-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
 
     log "Deploying 10-replica test server for load balancing..."
     kubectl apply -f - <<EOF
@@ -1669,7 +1681,7 @@ EOF
 }
 
 test_traffic_splitting() {
-    local hostname="ts-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
+    local hostname="${RESOURCE_PREFIX}ts-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
 
     log "Deploying 2 separate backends for traffic splitting..."
 
@@ -1852,7 +1864,7 @@ EOF
 }
 
 test_session_persistence() {
-    local hostname="sp-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
+    local hostname="${RESOURCE_PREFIX}sp-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
 
     log "Deploying 2 separate backends for session persistence..."
 
@@ -2390,7 +2402,7 @@ EOF
 }
 
 test_rotate_gateway_token() {
-    local hostname="rot-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
+    local hostname="${RESOURCE_PREFIX}rot-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
 
     log "Deploying test server for token rotation..."
     kubectl apply -f - <<EOF
@@ -2739,7 +2751,7 @@ EOF
 }
 
 test_podinfo() {
-    local hostname="pi-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
+    local hostname="${RESOURCE_PREFIX}pi-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
 
     command -v podcli >/dev/null 2>&1 || fail "podcli not found in PATH"
 
@@ -2831,8 +2843,8 @@ EOF
 
 test_standard_tls_external_name() {
     local suffix="${TS: -6}"
-    local origin_hostname="ext-origin-${suffix}.${TEST_TRAFFIC_ZONE_NAME}"
-    local external_hostname="ext-proxy-${suffix}.${TEST_TRAFFIC_ZONE_NAME}"
+    local origin_hostname="${RESOURCE_PREFIX}ext-origin-${suffix}.${TEST_TRAFFIC_ZONE_NAME}"
+    local external_hostname="${RESOURCE_PREFIX}ext-proxy-${suffix}.${TEST_TRAFFIC_ZONE_NAME}"
     local gw_name="ext-gw"
 
     log "Deploying origin backend for ExternalName test..."
@@ -3013,7 +3025,7 @@ EOF
 }
 
 test_spiffe_mtls() {
-    local hostname="spiffe-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
+    local hostname="${RESOURCE_PREFIX}spiffe-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
     local gw_name="spiffe-gw"
     local podinfo_release="podinfo"
     local podinfo_spiffe_id="spiffe://${SPIFFE_TRUST_DOMAIN}/backends/podinfo"
@@ -3275,7 +3287,7 @@ EOF
 }
 
 test_flagger_progressive_delivery() {
-    local hostname="flagger-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
+    local hostname="${RESOURCE_PREFIX}flagger-${TS: -6}.${TEST_TRAFFIC_ZONE_NAME}"
     local gw_name="flagger-gw"
     local canary_name="flagger-podinfo"
     local primary_name="flagger-podinfo-primary"

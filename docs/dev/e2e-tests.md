@@ -16,9 +16,12 @@ re-run takes seconds. Follow these rules:
 5. **Do NOT wrap the make command with another `tee`.** The Makefile already
    pipes output through `tee` to `test-e2e.log`. A second `tee` to the same
    file causes garbled output. Just launch make directly and tail the log file.
-6. **Clean up orphaned Cloudflare resources** before retrying after a failed
-   run (`hack/cleanup-cloudflare.sh`). Leftover tunnels cause confusing
-   failures.
+6. **Partition shared accounts with `RESOURCE_PREFIX`.** Local runs default to
+   `cfgwctrl-local-`; use a unique prefix such as `cfgwctrl-<run-id>-` when
+   running concurrently or sharing the account.
+7. **Clean up orphaned Cloudflare resources** before retrying after a failed
+   run (`RESOURCE_PREFIX=cfgwctrl-<run-id>- hack/cleanup-cloudflare.sh`).
+   Leftover tunnels cause confusing failures.
 
 ## Prerequisites
 
@@ -50,14 +53,16 @@ REUSE_CLUSTER=1 RELOAD_CONTROLLER=1 TEST=test_gateway_lifecycle TEST_ZONE_NAME=m
 
 Available test names are in the `run_tests` call at the bottom of
 `hack/e2e-test.sh`. Environment variables and their defaults are documented in
-the header of `hack/e2e-lib.sh`.
+the header of `hack/e2e-test.sh` and `hack/e2e-lib.sh`.
 
 ## CI parallelization
 
 In CI, each test runs as a separate GitHub Actions matrix job with
-`KIND_CLUSTER_NAME` set to the test name. This makes each test produce unique
-Cloudflare resource names (the tunnel name includes the cluster name), so all
-tests safely share the same Cloudflare account concurrently.
+`KIND_CLUSTER_NAME` set to `${RESOURCE_PREFIX}${test-name}`, where
+`RESOURCE_PREFIX` is `cfgwctrl-<github-run-id>-`. Hostnames and cluster names
+carry that prefix, so concurrent runs and other projects can share the same
+Cloudflare account and DNS zones without collisions. Cleanup is scoped to the
+run's tunnel prefix, so no workflow-wide concurrency lock is needed.
 
 ## Multi-zone tests
 
