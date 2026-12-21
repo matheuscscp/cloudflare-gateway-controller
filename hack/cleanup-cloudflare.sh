@@ -2,11 +2,12 @@
 # Copyright 2026 Matheus Pimenta.
 # SPDX-License-Identifier: AGPL-3.0
 #
-# Cleanup script for removing ALL Cloudflare resources in the test account:
-# tunnels and DNS CNAME records.
+# Cleanup script for removing Cloudflare resources belonging to one e2e
+# resource prefix: tunnels and DNS CNAME records pointing to those tunnels.
+# Resources belonging to other prefixes/runs are left untouched.
 #
-# This account is dedicated to this project's e2e tests, so we clean
-# everything without worrying about naming conventions.
+# Required environment variables:
+#   RESOURCE_PREFIX    — tunnel prefix to clean (e.g. cfgwctrl-<run-id>-)
 #
 # Optional environment variables:
 #   CREDENTIALS_FILE   — path to credentials file (default: ./api.token)
@@ -14,6 +15,11 @@
 
 set -euo pipefail
 
+RESOURCE_PREFIX="${RESOURCE_PREFIX:?RESOURCE_PREFIX must be set (e.g. cfgwctrl-<run-id>-)}"
+if [[ "$RESOURCE_PREFIX" != *- ]]; then
+    echo "FATAL: RESOURCE_PREFIX must end with '-' ($RESOURCE_PREFIX)" >&2
+    exit 1
+fi
 CREDENTIALS_FILE="${CREDENTIALS_FILE:-./api.token}"
 CFGWCTL="${CFGWCTL:-./bin/cfgwctl}"
 
@@ -29,12 +35,13 @@ cfgwctl() { "$CFGWCTL" test --credentials-file "$CREDENTIALS_FILE" "$@"; }
 echo "==> Listing all zones..."
 ZONE_IDS=$(cfgwctl dns list-zones | jq -r '.zoneIds[]')
 
-echo "==> Listing all tunnels..."
-TUNNELS=$(cfgwctl tunnel list)
+echo "==> Listing tunnels matching prefix '$RESOURCE_PREFIX'..."
+TUNNELS=$(cfgwctl tunnel list | jq -c --arg prefix "cloudflare-gateway-controller.io/clusters/${RESOURCE_PREFIX}" \
+    '[.[] | select(.name | startswith($prefix))]')
 echo "$TUNNELS" | jq -r '.[] | "  \(.name) (\(.id))"'
 
 TUNNEL_COUNT=$(echo "$TUNNELS" | jq 'length')
-echo "==> Found $TUNNEL_COUNT tunnel(s)"
+echo "==> Found $TUNNEL_COUNT matching tunnel(s)"
 
 if [ "$TUNNEL_COUNT" -gt 0 ]; then
     # For each tunnel, clean up DNS CNAMEs across all zones, then delete the tunnel.
@@ -64,4 +71,4 @@ if [ "$TUNNEL_COUNT" -gt 0 ]; then
 fi
 
 echo ""
-echo "==> Cleanup complete"
+echo "==> Cleanup complete for prefix $RESOURCE_PREFIX"

@@ -59,9 +59,10 @@ func newTestLoadCmd() *cobra.Command {
 				total    atomic.Int64
 			)
 
+			loadClient := &http.Client{Timeout: 10 * time.Second}
 			sendOne := func() {
 				total.Add(1)
-				resp, err := http.Get(url)
+				resp, err := loadClient.Get(url)
 				if err != nil {
 					other.Add(1)
 					return

@@ -9,16 +9,13 @@ on:
   pull_request:
   workflow_dispatch:
 
-concurrency:
-  group: e2e # lock for shared Cloudflare resources
-  cancel-in-progress: false
-
 permissions:
   contents: read
   statuses: write
 
 env:
   IMAGE: ghcr.io/matheuscscp/cloudflare-gateway-controller/test
+  RESOURCE_PREFIX: cfgwctrl-${{ github.run_id }}-
 
 jobs:
   # Post a pending commit status so that workflow_dispatch runs (used by the
@@ -39,9 +36,9 @@ jobs:
             -f description="End-to-end tests running" \
             -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
-  # Build and push the controller image, then clean up orphaned Cloudflare
-  # resources from previous failed runs. On fork PRs, only the build runs
-  # (no push, no cleanup) to validate compilation.
+  # Build and push the controller image, then clean up stale Cloudflare
+  # resources for this run ID (e.g. from a previous attempt). On fork PRs,
+  # only the build runs (no push, no cleanup) to validate compilation.
   docker-build:
     runs-on: ubuntu-latest
     permissions:
@@ -170,7 +167,14 @@ jobs:
           TEST: ${{ matrix.test }}
         run: |
           set -o pipefail
-          KIND_CLUSTER_NAME="${TEST//_/-}" hack/e2e-test.sh 2>&1 | stdbuf -oL tee test-e2e.log
+          # Keep the cluster name short enough for the kind node hostname
+          # (cluster name + "-control-plane" must fit in 63 characters).
+          test_slug="${TEST#test_}"
+          test_slug="${test_slug//_/-}"
+          test_slug="${test_slug:0:12}"
+          test_slug="${test_slug%-}"
+          test_hash="$(printf '%s' "$TEST" | sha256sum | cut -c1-6)"
+          KIND_CLUSTER_NAME="${RESOURCE_PREFIX}${test_slug}-${test_hash}" hack/e2e-test.sh 2>&1 | stdbuf -oL tee test-e2e.log
 
       - name: Print controller logs
         if: always()
@@ -207,7 +211,7 @@ jobs:
             -f description="End-to-end tests passed" \
             -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
-  # Clean up Cloudflare resources created during e2e tests.
+  # Clean up Cloudflare resources for this run ID.
   # Runs even if e2e jobs fail to avoid leaving orphaned resources.
   post-cleanup:
     if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
