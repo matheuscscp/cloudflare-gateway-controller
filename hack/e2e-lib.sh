@@ -185,15 +185,19 @@ export -f route_config_has_hostname
 export TEST_NS
 
 # wait_for_cname waits until the authoritative nameserver for zone serves the
-# hostname. Querying the authoritative nameserver directly avoids poisoning the
-# local resolver cache with NXDOMAIN before the controller creates the record.
+# hostname as a proxied IPv4 record. Querying the authoritative nameserver
+# directly avoids poisoning the local resolver cache with NXDOMAIN before the
+# controller creates the record. Requiring a flattened IPv4 answer also avoids
+# caching the raw CNAME target (.cfargotunnel.com) during the brief window
+# before Cloudflare activates proxying; that target resolves to a ULA address
+# that refuses connections and would otherwise stay cached for its TTL.
 wait_for_cname() {
     local hostname="$1" zone="$2"
     local ns
     ns=$(dig +short NS "$zone" | head -n 1)
     [ -n "$ns" ] || fail "nameserver not found for zone $zone"
-    retry 60 3 bash -c "dig +short '$hostname' '@$ns' | grep -q ." \
-        || fail "DNS record not found for $hostname"
+    retry 60 3 bash -c "dig +short A '$hostname' '@$ns' | grep -Eq '^[0-9]{1,3}(\\.[0-9]{1,3}){3}\$'" \
+        || fail "proxied DNS record not found for $hostname"
     pass "DNS record exists for $hostname"
 }
 

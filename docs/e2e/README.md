@@ -670,3 +670,49 @@ server discovery endpoints through the Cloudflare tunnel.
 3. Wait for the DNS CNAME and public HTTPS endpoint.
 4. Run `cfgwctl test oidc-discovery --issuer https://<hostname>`.
 5. Delete the HTTPRoute and Gateway.
+
+## test_flagger_progressive_delivery
+
+Installs Flagger with the Gateway API v1 provider and its built-in Prometheus,
+then runs a progressive canary rollout of podinfo controlled by Flagger-created
+HTTPRoute backend weights.
+
+**Resources created:**
+- Flagger release (`flagger-system`) with Gateway API provider and Prometheus
+- `Gateway` with bare Secret (no CGP)
+- podinfo `Deployment` with Prometheus scrape annotations and mutable
+  `PODINFO_UI_MESSAGE`
+- Flagger `Canary` generating primary/canary Deployments, Services, and an
+  `HTTPRoute` attached to the Gateway
+
+**Cloudflare resources:** 1 tunnel, 1 DNS CNAME record.
+
+**Pass criteria:**
+- Flagger initializes the Canary and creates an accepted HTTPRoute.
+- Initial route config weights are primary=100, canary=0, and sampled public
+  traffic serves only primary pods.
+- After changing `PODINFO_UI_MESSAGE`, Flagger shifts the HTTPRoute through
+  primary/canary weights 75/25, 50/50, and 25/75; each intermediate weight is
+  reflected exactly in the Gateway route ConfigMap.
+- At each intermediate step, 300 sampled public responses match the expected
+  distribution within ±12 percentage points (for example 75/25, 50/50, 25/75),
+  with no failed responses and weights unchanged during sampling.
+- Continuous public traffic completes with zero 5xx or connection errors.
+- Canary completes with `Succeeded`, weights return to primary=100/canary=0, the
+  primary Deployment receives the new spec, and all final public responses
+  serve the promoted canary message from primary pods.
+
+**Steps:**
+
+1. Install Flagger with Gateway API provider and Prometheus.
+2. Create Gateway and podinfo Deployment/Canary; wait for Canary Initialized and
+   public HTTPS endpoint.
+3. Assert initial route weights and baseline traffic distribution.
+4. Start continuous public traffic.
+5. Change podinfo message to trigger canary; at each weight step (75/25, 50/50,
+   25/75), assert HTTPRoute and route ConfigMap weights match and sample public
+   responses to verify the observed traffic distribution.
+6. Wait for Canary Succeeded; stop traffic and assert zero errors.
+7. Assert final weights 100/0, final distribution 100% canary from primary pods,
+   and promoted primary Deployment spec.
+8. Delete Flagger and test resources.
