@@ -8,6 +8,9 @@ import (
 	"fmt"
 
 	cryptov1 "github.com/fluxcd/pkg/apis/crypto/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -15,24 +18,86 @@ import (
 	apiv1 "github.com/matheuscscp/cloudflare-gateway-controller/api/v1"
 )
 
-// resolveBackendSPIFFEIDs returns the expected SPIFFE IDs for a Service from
-// its BackendTLSPolicy, if any. The returned slice is nil when no
-// BackendTLSPolicy targets the Service.
-func resolveBackendSPIFFEIDs(ctx context.Context, r client.Reader, namespace, serviceName string) ([]string, error) {
+// resolveBackendSPIFFEIDs returns the expected SPIFFE IDs for a Service port
+// from its BackendTLSPolicy, if any. The returned slice is nil when no
+// BackendTLSPolicy targets the Service port.
+//
+// A policy targetRef without a sectionName targets the whole Service and
+// applies to every port. A targetRef with a sectionName targets the named
+// Service port, matching the backend reference's numeric port against the
+// Service port with that name. A policy targeting a specific port takes
+// precedence over one targeting the whole Service; policies targeting the same
+// target and section follow Gateway API precedence (oldest first, then
+// namespace/name).
+func resolveBackendSPIFFEIDs(ctx context.Context, r client.Reader, namespace, serviceName string, port int32) ([]string, error) {
 	var policies gatewayv1.BackendTLSPolicyList
 	if err := r.List(ctx, &policies, client.InNamespace(namespace)); err != nil {
 		return nil, fmt.Errorf("listing BackendTLSPolicies in namespace %q: %w", namespace, err)
 	}
 
-	var selected *gatewayv1.BackendTLSPolicy
+	var selectedSection, selectedWhole *gatewayv1.BackendTLSPolicy
+	var service *corev1.Service
+	var serviceLoaded bool
+	loadService := func() error {
+		if serviceLoaded {
+			return nil
+		}
+		serviceLoaded = true
+		var svc corev1.Service
+		if err := r.Get(ctx, types.NamespacedName{Namespace: namespace, Name: serviceName}, &svc); err != nil {
+			if apierrors.IsNotFound(err) {
+				return nil
+			}
+			return fmt.Errorf("getting Service %s/%s for BackendTLSPolicy: %w", namespace, serviceName, err)
+		}
+		service = &svc
+		return nil
+	}
+
 	for i := range policies.Items {
 		policy := &policies.Items[i]
-		if !backendTLSPolicyTargetsService(policy, serviceName) {
-			continue
+		matchesSection := false
+		matchesWhole := false
+		for _, ref := range policy.Spec.TargetRefs {
+			if !backendTLSPolicyTargetsService(ref, serviceName) {
+				continue
+			}
+			sectionName := ""
+			if ref.SectionName != nil {
+				sectionName = string(*ref.SectionName)
+			}
+			if sectionName == "" {
+				matchesWhole = true
+				continue
+			}
+			if err := loadService(); err != nil {
+				return nil, err
+			}
+			if service == nil {
+				continue
+			}
+			for _, servicePort := range service.Spec.Ports {
+				if servicePort.Name == sectionName && servicePort.Port == port {
+					matchesSection = true
+					break
+				}
+			}
 		}
-		if selected == nil || backendTLSPolicyPrecedes(policy, selected) {
-			selected = policy
+		if matchesSection {
+			if selectedSection == nil || backendTLSPolicyPrecedes(policy, selectedSection) {
+				selectedSection = policy
+			}
 		}
+		if matchesWhole {
+			if selectedWhole == nil || backendTLSPolicyPrecedes(policy, selectedWhole) {
+				selectedWhole = policy
+			}
+		}
+	}
+
+	selected := selectedSection
+	if selected == nil {
+		selected = selectedWhole
 	}
 	if selected == nil {
 		return nil, nil
@@ -45,27 +110,20 @@ func resolveBackendSPIFFEIDs(ctx context.Context, r client.Reader, namespace, se
 	return spiffeIDs, nil
 }
 
-// backendTLSPolicyTargetsService reports whether the policy has a targetRef
-// selecting the given Service as a whole. Policies targeting a specific
-// Service section (port name) are ignored because the reverse proxy forwards
-// to the Service by port number.
-func backendTLSPolicyTargetsService(policy *gatewayv1.BackendTLSPolicy, serviceName string) bool {
-	for _, ref := range policy.Spec.TargetRefs {
-		if ref.SectionName != nil && *ref.SectionName != "" {
-			continue
-		}
-		group := string(ref.Group)
-		if group != "" && group != apiv1.GroupCore {
-			continue
-		}
-		if string(ref.Kind) != apiv1.KindService {
-			continue
-		}
-		if string(ref.Name) == serviceName {
-			return true
-		}
+// backendTLSPolicyTargetsService reports whether the policy targetRef selects
+// the given Service.
+func backendTLSPolicyTargetsService(ref gatewayv1.LocalPolicyTargetReferenceWithSectionName, serviceName string) bool {
+	return backendTLSPolicyTargetIsService(ref) && string(ref.Name) == serviceName
+}
+
+// backendTLSPolicyTargetIsService reports whether the policy targetRef targets
+// a core Service.
+func backendTLSPolicyTargetIsService(ref gatewayv1.LocalPolicyTargetReferenceWithSectionName) bool {
+	group := string(ref.Group)
+	if group != "" && group != apiv1.GroupCore {
+		return false
 	}
-	return false
+	return string(ref.Kind) == apiv1.KindService
 }
 
 // backendTLSPolicyPrecedes reports whether a takes precedence over b for the

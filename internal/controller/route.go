@@ -250,7 +250,7 @@ func resolveBackend(ctx context.Context, r client.Reader, routeKind, routeNamesp
 	if ref.Weight != nil {
 		weight = *ref.Weight
 	}
-	spiffeIDs, err := resolveBackendSPIFFEIDs(ctx, r, ns, string(ref.Name))
+	spiffeIDs, err := resolveBackendSPIFFEIDs(ctx, r, ns, string(ref.Name), port)
 	if err != nil {
 		return nil, "", err
 	}

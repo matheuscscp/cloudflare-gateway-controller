@@ -22,6 +22,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rs/zerolog"
+	"github.com/spiffe/go-spiffe/v2/mtls"
 )
 
 const (
@@ -69,7 +70,7 @@ type Proxy struct {
 	// spiffeSource provides the X.509-SVID and trust bundles for SPIFFE mTLS
 	// to backends configured with SPIFFE IDs. It is nil when SPIFFE is not
 	// configured.
-	spiffeSource spiffe.TLSSource
+	spiffeSource mtls.Source
 
 	spiffeTransportsMu sync.Mutex
 	spiffeTransports   map[spiffeTransportKey]*http.Transport
@@ -80,7 +81,7 @@ type Option func(*Proxy)
 
 // WithSPIFFESource configures the SPIFFE Workload API source used to
 // authenticate to backends that require SPIFFE mTLS.
-func WithSPIFFESource(source spiffe.TLSSource) Option {
+func WithSPIFFESource(source mtls.Source) Option {
 	return func(p *Proxy) {
 		p.spiffeSource = source
 	}
