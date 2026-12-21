@@ -39,8 +39,22 @@ with TLS).
 
 ## Behavior
 
-- The policy must target a `core` `Service` as a whole (without
-  `sectionName`).
+- The policy must target a `core` `Service`. A `targetRefs` entry without
+  `sectionName` applies to the whole Service and all of its ports. With
+  `sectionName`, it targets the Service port with that name
+  (`Service.spec.ports[].name`); the policy applies to a backend reference only
+  when its numeric `backendRef.port` matches that named Service port's `port`.
+
+  ```yaml
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: secure-backend
+      sectionName: https
+  ```
+
+  If `sectionName` does not exist on the Service (or the Service does not
+  exist), the policy fails to attach for that targetRef and is not applied.
 - `validation.wellKnownCACertificates` must be
   `cloudflare-gateway-controller.io/spiffe`. This selects the SPIFFE trust
   bundle from the Workload API. `validation.caCertificateRefs` must not be set.
@@ -52,8 +66,11 @@ with TLS).
   with any of the configured matchers.
 - `validation.hostname` is ignored. The backend hostname is not used for
   certificate verification and is not sent as the TLS SNI extension.
-- When multiple BackendTLSPolicies target the same Service, the oldest policy
-  takes precedence (ties are broken lexicographically by namespace/name).
+- When multiple BackendTLSPolicies select the same Service port, a policy
+  targeting the specific Service port (`sectionName`) takes precedence over a
+  whole-Service policy. Among policies selecting the same target and
+  `sectionName`, the oldest policy takes precedence (ties are broken
+  lexicographically by namespace/name).
 - A BackendTLSPolicy requires `.spec.tunnel.spiffe.workloadAPI` to be
   configured on the Gateway's CloudflareGatewayParameters. Otherwise Gateway
   reconciliation reports an error.
