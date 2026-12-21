@@ -10,9 +10,12 @@ A Kubernetes [Gateway API](https://gateway-api.sigs.k8s.io/) controller that man
 [Cloudflare Tunnels](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
 to expose cluster services to the internet.
 
-The controller watches `Gateway`, `HTTPRoute`, and `GRPCRoute` resources and automatically
-provisions Cloudflare tunnels and DNS records to route external traffic to Kubernetes
-services — no public IPs or `LoadBalancer`-type Services required.
+The controller watches `Gateway`, `HTTPRoute`, `GRPCRoute`, and `BackendTLSPolicy` resources and
+automatically provisions Cloudflare tunnels and DNS records to route external traffic to
+Kubernetes services — no public IPs or `LoadBalancer`-type Services required.
+
+Backend connections can use plaintext HTTP, standard TLS (`System` roots or CA ConfigMaps),
+or SPIFFE mTLS backed by a SPIFFE Workload API such as SPIRE with the SPIFFE CSI driver.
 
 ## How It Works
 
@@ -102,6 +105,25 @@ spec:
   - backendRefs:
     - name: my-service
       port: 80
+---
+# Optional: require SPIFFE mTLS to my-service.
+# Requires a CloudflareGatewayParameters with tunnel.spiffe.workloadAPI.
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: my-service-spiffe
+  namespace: default
+spec:
+  targetRefs:
+  - group: ""
+    kind: Service
+    name: my-service
+  validation:
+    hostname: my-service.internal # ignored in SPIFFE mode
+    wellKnownCACertificates: cloudflare-gateway-controller.io/spiffe
+    subjectAltNames:
+    - type: URI
+      uri: spiffe://example.org/backends/my-backend
 ```
 
 For more control, reference a CloudflareGatewayParameters to configure tunnel replicas
@@ -132,6 +154,10 @@ metadata:
   namespace: default
 spec:
   tunnel:
+    spiffe:
+      workloadAPI:
+        endpoint: unix:///spiffe-workload-api/spire-agent.sock
+        csiDriver: csi.spiffe.io
     replicas:
       - name: us-east-1a
         zone: us-east-1a
@@ -158,6 +184,16 @@ See the [CloudflareGatewayParameters](docs/api/v1/CloudflareGatewayParameters.md
 all options.
 
 ## Features
+
+**SPIFFE mTLS to backends:** Tunnel pods can fetch X.509-SVIDs and trust bundles from a
+SPIFFE Workload API and authenticate backend Services with SPIFFE mTLS. Configure
+`spec.tunnel.spiffe.workloadAPI` in `CloudflareGatewayParameters` (with optional SPIFFE
+CSI driver support) and declare expected backend SPIFFE IDs in a standard
+`BackendTLSPolicy`. The management controller never requests an SVID, and the Workload
+API handles rotation. See
+[BackendTLSPolicy](docs/api/v1/BackendTLSPolicy.md) and
+[CloudflareGatewayParameters](docs/api/v1/CloudflareGatewayParameters.md#spiffe-workload-api)
+for details.
 
 **DNS:** The controller creates a CNAME record for each hostname declared in the attached
 routes (HTTPRoute and GRPCRoute). Each CNAME points directly to the tunnel address
@@ -236,7 +272,9 @@ The embedded reverse proxy receives all traffic from cloudflared and routes requ
 by hostname, path prefix, and protocol (HTTP vs gRPC) to the correct backend Service.
 HTTP requests use HTTP/1.1 with keep-alives disabled so every request opens a fresh
 connection through kube-proxy for proper pod-level load balancing. gRPC requests use
-HTTP/2 cleartext (h2c) to preserve streaming semantics. When a route rule has multiple
+HTTP/2 cleartext (h2c) to preserve streaming semantics. When a `BackendTLSPolicy`
+targets the backend Service, the proxy instead uses HTTPS with standard TLS or SPIFFE
+mTLS (and HTTP/2 over TLS for gRPC). When a route rule has multiple
 `backendRefs` with `weight` fields, the proxy distributes requests across backends
 according to their weights (traffic splitting). The proxy also supports
 [session persistence](docs/api/v1/HTTPRoute.md#session-persistence) via cookie-based

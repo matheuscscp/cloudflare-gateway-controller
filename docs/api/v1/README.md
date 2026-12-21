@@ -6,8 +6,9 @@ cloudflare-gateway-controller.
 ## Gateway API resources
 
 These are standard [Gateway API](https://gateway-api.sigs.k8s.io/) resources.
-The documentation here covers only the controller-specific behavior,
-annotations, and conditions.
+The documentation here covers only the behavior specific to this controller,
+annotations, and conditions. ReferenceGrant has nothing special in this
+controller, works as usual.
 
 - [GatewayClass](GatewayClass.md) — Cluster-scoped resource that identifies
   this controller and optionally references a default credentials Secret.
@@ -16,10 +17,10 @@ annotations, and conditions.
   reconciliation, and on-demand token rotation via annotations.
 - [HTTPRoute](HTTPRoute.md) — Routes HTTP traffic to backend Services by hostname
   and path. Supports traffic splitting, session persistence, DNS CNAME
-  management, and SPIFFE mTLS via BackendTLSPolicy.
+  management, and backend TLS (standard TLS or SPIFFE mTLS) via BackendTLSPolicy.
 - [GRPCRoute](GRPCRoute.md) — Routes gRPC traffic to backend Services by
   hostname. Supports traffic splitting, session persistence, DNS CNAME
-  management, and SPIFFE mTLS via BackendTLSPolicy.
+  management, and backend TLS (standard TLS or SPIFFE mTLS) via BackendTLSPolicy.
 - [BackendTLSPolicy](BackendTLSPolicy.md) — Configures standard TLS or SPIFFE
   mTLS with an explicit expected backend identity for a backend Service.
 

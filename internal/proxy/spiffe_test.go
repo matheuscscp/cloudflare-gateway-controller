@@ -304,12 +304,12 @@ func TestConfigParse_InvalidSPIFFEID(t *testing.T) {
 
 func TestConfigParse_SPIFFEPeerFormats(t *testing.T) {
 	ids := []string{
-		"spiffe://example.org/ns/default/sa/backend",
-		"spiffe://example.org/ns/",
+		"spiffe://example.org/backends/backend",
+		"spiffe://example.org/backends/",
 		"spiffe://example.org",
 		"spiffe://self",
-		"spiffe://self/ns/",
-		"spiffe://self/ns/default/sa/backend",
+		"spiffe://self/backends/",
+		"spiffe://self/backends/backend",
 	}
 	for _, id := range ids {
 		t.Run(id, func(t *testing.T) {

@@ -95,8 +95,11 @@ spec:
     wellKnownCACertificates: cloudflare-gateway-controller.io/spiffe
     subjectAltNames:
       - type: URI
-        uri: spiffe://example.org/backend
+        uri: spiffe://example.org/backends/backend
 ```
+
+SPIFFE IDs are logical workload identities. Their paths do not need to mirror
+Kubernetes namespaces or ServiceAccounts.
 
 ## Behavior
 
@@ -144,11 +147,10 @@ spec:
   match at least one listed SAN; the `hostname` is still sent as SNI but is not
   used for authentication.
 - `validation.subjectAltNames` in SPIFFE mTLS mode must contain at least one
-  `type: URI` entry and every entry must be a SPIFFE peer parsed by Flux's
-  [`cryptov1.ParseSPIFFEID`](https://github.com/fluxcd/pkg/blob/main/apis/crypto/v1/spiffe.go)
-  (also used by `spiffe.BuildTLSConfig`). The proxy verifies the backend
-  certificate chain against the SPIFFE trust bundle and authorizes the peer
-  with any of the configured matchers.
+  `type: URI` entry and every entry must be a SPIFFE peer as defined by Flux's
+  [`cryptov1.ParseSPIFFEID`](https://github.com/fluxcd/pkg/blob/main/apis/crypto/v1/spiffe.go).
+  The proxy verifies the backend certificate chain against the SPIFFE trust
+  bundle and authorizes the peer with any of the configured matchers.
 - When multiple BackendTLSPolicies select the same Service port, a policy
   targeting the specific Service port (`sectionName`) takes precedence over a
   whole-Service policy. Among policies selecting the same target and
@@ -162,11 +164,11 @@ as Flux's `SPIFFEID` parser:
 
 | Format | Example | Matches |
 |---|---|---|
-| Exact SPIFFE ID | `spiffe://example.org/ns/default/sa/backend` | Only that SPIFFE ID |
-| SPIFFE ID prefix | `spiffe://example.org/ns/default/` | IDs with that path prefix |
+| Exact SPIFFE ID | `spiffe://example.org/backends/backend` | Only that SPIFFE ID |
+| SPIFFE ID prefix | `spiffe://example.org/backends/` | IDs with that path prefix |
 | Trust domain | `spiffe://example.org` | Any ID in that trust domain |
 | Local trust domain | `spiffe://self` | Any ID in the local workload's trust domain |
-| Local trust domain prefix/ID | `spiffe://self/ns/default/` or `spiffe://self/ns/default/sa/backend` | Path prefix/ID in the local workload's trust domain |
+| Local trust domain prefix/ID | `spiffe://self/backends/` or `spiffe://self/backends/backend` | Path prefix/ID in the local workload's trust domain |
 
 The prefix, trust-domain, and `spiffe://self` forms broaden authorization beyond
 a single exact SPIFFE ID; use exact IDs when only one backend identity should be
