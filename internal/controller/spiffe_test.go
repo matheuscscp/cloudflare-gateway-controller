@@ -11,7 +11,6 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -27,7 +26,7 @@ func TestCGP_XValidation_SPIFFEWorkloadAPI(t *testing.T) {
 
 	newCGP := func(name string, workloadAPI apiv1.SPIFFEWorkloadAPIConfig) *apiv1.CloudflareGatewayParameters {
 		return &apiv1.CloudflareGatewayParameters{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns.Name},
+			Name: name, Namespace: ns.Name,
 			Spec: apiv1.CloudflareGatewayParametersSpec{
 				Tunnel: &apiv1.TunnelConfig{
 					SPIFFE: &apiv1.SPIFFEConfig{WorkloadAPI: workloadAPI},
@@ -123,7 +122,7 @@ func TestGatewayReconciler_SPIFFEWorkloadAPIInjection(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{Name: "spiffe-inject-gw", Namespace: ns.Name},
+		Name: "spiffe-inject-gw", Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -175,17 +174,15 @@ func TestGatewayReconciler_SPIFFEWorkloadAPIInjection(t *testing.T) {
 func newTestBackendTLSPolicy(namespace, name, service, spiffeID, sectionName string) *gatewayv1.BackendTLSPolicy {
 	wellKnownCA := apiv1.WellKnownCACertificatesSPIFFE
 	targetRef := gatewayv1.LocalPolicyTargetReferenceWithSectionName{
-		LocalPolicyTargetReference: gatewayv1.LocalPolicyTargetReference{
-			Group: "",
-			Kind:  gatewayv1.Kind(apiv1.KindService),
-			Name:  gatewayv1.ObjectName(service),
-		},
+		Group: "",
+		Kind:  gatewayv1.Kind(apiv1.KindService),
+		Name:  gatewayv1.ObjectName(service),
 	}
 	if sectionName != "" {
 		targetRef.SectionName = new(gatewayv1.SectionName(sectionName))
 	}
 	return &gatewayv1.BackendTLSPolicy{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+		Name: name, Namespace: namespace,
 		Spec: gatewayv1.BackendTLSPolicySpec{
 			TargetRefs: []gatewayv1.LocalPolicyTargetReferenceWithSectionName{targetRef},
 			Validation: gatewayv1.BackendTLSPolicyValidation{
@@ -227,7 +224,7 @@ func TestGatewayReconciler_BackendTLSPolicySPIFFE(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{Name: "spiffe-policy-gw", Namespace: ns.Name},
+		Name: "spiffe-policy-gw", Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -249,7 +246,7 @@ func TestGatewayReconciler_BackendTLSPolicySPIFFE(t *testing.T) {
 
 	backendPort := gatewayv1.PortNumber(8443)
 	httpRoute := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{Name: "spiffe-http-route", Namespace: ns.Name},
+		Name: "spiffe-http-route", Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{{
 				Name: gatewayv1.ObjectName(gw.Name),
@@ -257,12 +254,8 @@ func TestGatewayReconciler_BackendTLSPolicySPIFFE(t *testing.T) {
 			Hostnames: []gatewayv1.Hostname{"app.example.com"},
 			Rules: []gatewayv1.HTTPRouteRule{{
 				BackendRefs: []gatewayv1.HTTPBackendRef{{
-					BackendRef: gatewayv1.BackendRef{
-						BackendObjectReference: gatewayv1.BackendObjectReference{
-							Name: "secure-backend",
-							Port: &backendPort,
-						},
-					},
+					Name: "secure-backend",
+					Port: &backendPort,
 				}},
 			}},
 		},
@@ -276,7 +269,7 @@ func TestGatewayReconciler_BackendTLSPolicySPIFFE(t *testing.T) {
 	})
 
 	grpcRoute := &gatewayv1.GRPCRoute{
-		ObjectMeta: metav1.ObjectMeta{Name: "spiffe-grpc-route", Namespace: ns.Name},
+		Name: "spiffe-grpc-route", Namespace: ns.Name,
 		Spec: gatewayv1.GRPCRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{{
 				Name: gatewayv1.ObjectName(gw.Name),
@@ -284,12 +277,8 @@ func TestGatewayReconciler_BackendTLSPolicySPIFFE(t *testing.T) {
 			Hostnames: []gatewayv1.Hostname{"grpc.example.com"},
 			Rules: []gatewayv1.GRPCRouteRule{{
 				BackendRefs: []gatewayv1.GRPCBackendRef{{
-					BackendRef: gatewayv1.BackendRef{
-						BackendObjectReference: gatewayv1.BackendObjectReference{
-							Name: "secure-backend",
-							Port: &backendPort,
-						},
-					},
+					Name: "secure-backend",
+					Port: &backendPort,
 				}},
 			}},
 		},
@@ -396,7 +385,7 @@ func TestGatewayReconciler_BackendTLSPolicySectionName(t *testing.T) {
 		},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{Name: "btp-section-gw", Namespace: ns.Name},
+		Name: "btp-section-gw", Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gc.Name),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -417,7 +406,7 @@ func TestGatewayReconciler_BackendTLSPolicySectionName(t *testing.T) {
 	waitForGatewayProgrammed(g, gw)
 
 	service := &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: "multi-port-backend", Namespace: ns.Name},
+		Name: "multi-port-backend", Namespace: ns.Name,
 		Spec: corev1.ServiceSpec{
 			Ports: []corev1.ServicePort{
 				{Name: "http", Port: 8080, Protocol: corev1.ProtocolTCP},
@@ -429,7 +418,7 @@ func TestGatewayReconciler_BackendTLSPolicySectionName(t *testing.T) {
 
 	createRoute := func(name, hostname string, port gatewayv1.PortNumber) {
 		route := &gatewayv1.HTTPRoute{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns.Name},
+			Name: name, Namespace: ns.Name,
 			Spec: gatewayv1.HTTPRouteSpec{
 				CommonRouteSpec: gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{{
 					Name: gatewayv1.ObjectName(gw.Name),
@@ -437,12 +426,8 @@ func TestGatewayReconciler_BackendTLSPolicySectionName(t *testing.T) {
 				Hostnames: []gatewayv1.Hostname{gatewayv1.Hostname(hostname)},
 				Rules: []gatewayv1.HTTPRouteRule{{
 					BackendRefs: []gatewayv1.HTTPBackendRef{{
-						BackendRef: gatewayv1.BackendRef{
-							BackendObjectReference: gatewayv1.BackendObjectReference{
-								Name: "multi-port-backend",
-								Port: &port,
-							},
-						},
+						Name: "multi-port-backend",
+						Port: &port,
 					}},
 				}},
 			},

@@ -16,7 +16,6 @@ import (
 
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -57,7 +56,7 @@ func newTestStandardTLSGateway(
 		DNS: &apiv1.DNSConfig{Zones: []apiv1.DNSZoneConfig{}},
 	})
 	gw := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{Name: gwName, Namespace: ns.Name},
+		Name: gwName, Namespace: ns.Name,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: gatewayv1.ObjectName(gcName),
 			Infrastructure: &gatewayv1.GatewayInfrastructure{
@@ -78,7 +77,7 @@ func newTestStandardTLSGateway(
 	waitForGatewayProgrammed(g, gw)
 
 	route := &gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{Name: routeName, Namespace: ns.Name},
+		Name: routeName, Namespace: ns.Name,
 		Spec: gatewayv1.HTTPRouteSpec{
 			CommonRouteSpec: gatewayv1.CommonRouteSpec{ParentRefs: []gatewayv1.ParentReference{{
 				Name: gatewayv1.ObjectName(gw.Name),
@@ -86,12 +85,8 @@ func newTestStandardTLSGateway(
 			Hostnames: []gatewayv1.Hostname{gatewayv1.Hostname(hostname)},
 			Rules: []gatewayv1.HTTPRouteRule{{
 				BackendRefs: []gatewayv1.HTTPBackendRef{{
-					BackendRef: gatewayv1.BackendRef{
-						BackendObjectReference: gatewayv1.BackendObjectReference{
-							Name: gatewayv1.ObjectName(serviceName),
-							Port: &port,
-						},
-					},
+					Name: gatewayv1.ObjectName(serviceName),
+					Port: &port,
 				}},
 			}},
 		},
@@ -148,14 +143,12 @@ func TestGatewayReconciler_BackendTLSPolicyStandardSystemTLS(t *testing.T) {
 
 	wellKnownCA := gatewayv1.WellKnownCACertificatesSystem
 	policy := &gatewayv1.BackendTLSPolicy{
-		ObjectMeta: metav1.ObjectMeta{Name: "standard-tls-policy", Namespace: ns.Name},
+		Name: "standard-tls-policy", Namespace: ns.Name,
 		Spec: gatewayv1.BackendTLSPolicySpec{
 			TargetRefs: []gatewayv1.LocalPolicyTargetReferenceWithSectionName{{
-				LocalPolicyTargetReference: gatewayv1.LocalPolicyTargetReference{
-					Group: "",
-					Kind:  gatewayv1.Kind(apiv1.KindService),
-					Name:  "secure-backend",
-				},
+				Group: "",
+				Kind:  gatewayv1.Kind(apiv1.KindService),
+				Name:  "secure-backend",
 			}},
 			Validation: gatewayv1.BackendTLSPolicyValidation{
 				WellKnownCACertificates: &wellKnownCA,
@@ -205,7 +198,7 @@ func TestGatewayReconciler_BackendTLSPolicyCustomCA(t *testing.T) {
 	caPEM1 := newTestCAPEM(t, "test-ca-1")
 	caPEM2 := newTestCAPEM(t, "test-ca-2")
 	externalService := &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: "ca-backend", Namespace: ns.Name},
+		Name: "ca-backend", Namespace: ns.Name,
 		Spec: corev1.ServiceSpec{
 			Type:         corev1.ServiceTypeExternalName,
 			ExternalName: "ca.example.com",
@@ -216,20 +209,18 @@ func TestGatewayReconciler_BackendTLSPolicyCustomCA(t *testing.T) {
 	}
 	g.Expect(testClient.Create(testCtx, externalService)).To(Succeed())
 	caConfigMap := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: "backend-ca", Namespace: ns.Name},
-		Data:       map[string]string{"ca.crt": caPEM1},
+		Name: "backend-ca", Namespace: ns.Name,
+		Data: map[string]string{"ca.crt": caPEM1},
 	}
 	g.Expect(testClient.Create(testCtx, caConfigMap)).To(Succeed())
 
 	policy := &gatewayv1.BackendTLSPolicy{
-		ObjectMeta: metav1.ObjectMeta{Name: "custom-ca-policy", Namespace: ns.Name},
+		Name: "custom-ca-policy", Namespace: ns.Name,
 		Spec: gatewayv1.BackendTLSPolicySpec{
 			TargetRefs: []gatewayv1.LocalPolicyTargetReferenceWithSectionName{{
-				LocalPolicyTargetReference: gatewayv1.LocalPolicyTargetReference{
-					Group: "",
-					Kind:  gatewayv1.Kind(apiv1.KindService),
-					Name:  "ca-backend",
-				},
+				Group: "",
+				Kind:  gatewayv1.Kind(apiv1.KindService),
+				Name:  "ca-backend",
 			}},
 			Validation: gatewayv1.BackendTLSPolicyValidation{
 				Hostname: "ca-backend.internal",

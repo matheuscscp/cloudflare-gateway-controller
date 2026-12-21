@@ -46,12 +46,12 @@ jobs:
           cache: true
 
       - name: Generate
-        run: make tidy manifests
+        run: make tidy manifests fix
 
       - name: Verify no diff
         run: |
           if [ -n "$(git status --porcelain)" ]; then
-            echo "::error::Generated files are out of date. Run 'make tidy manifests' and commit the changes."
+            echo "::error::Generated files are out of date. Run 'make tidy manifests fix' and commit the changes."
             git diff
             git status
             exit 1

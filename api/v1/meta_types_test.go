@@ -8,7 +8,6 @@ import (
 	"time"
 
 	. "github.com/onsi/gomega"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	apiv1 "github.com/matheuscscp/cloudflare-gateway-controller/api/v1"
@@ -20,10 +19,8 @@ func init() {
 
 func testGateway() *gatewayv1.Gateway {
 	return &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "my-gw",
-			Namespace: "my-ns",
-		},
+		Name:      "my-gw",
+		Namespace: "my-ns",
 	}
 }
 
