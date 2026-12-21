@@ -55,7 +55,7 @@ The following fields are not supported and must not be set:
 - Multiple `backendRefs` in a single rule are supported. The embedded reverse
   proxy distributes requests across backends according to their `weight` fields
   (traffic splitting).
-- Cross-namespace `backendRefs` must be allowed by a `ReferenceGrant`.
+- Cross-namespace `backendRefs` must be allowed by a [ReferenceGrant](ReferenceGrant.md).
   Without one, the HTTPRoute is accepted but the condition
   `ResolvedRefs=False/RefNotPermitted` is set.
 - A [BackendTLSPolicy](BackendTLSPolicy.md) targeting a backend Service
@@ -64,12 +64,30 @@ The following fields are not supported and must not be set:
 
 ### Match rules
 
-- Only `PathPrefix` match type is supported. Other path match types
-  (`Exact`, `RegularExpression`) are rejected.
-- Header matches (`spec.rules[*].matches[*].headers`) are not supported.
-- Query parameter matches (`spec.rules[*].matches[*].queryParams`) are not
+- `PathPrefix`, `Exact`, and `RegularExpression` path match types are
   supported.
-- Method matches (`spec.rules[*].matches[*].method`) are not supported.
+- Regular expressions use Go's RE2 syntax and are matched against the entire
+  value (case-sensitive), not as a substring search. Invalid patterns cause the
+  route to be rejected with `Accepted=False/UnsupportedValue`.
+- All matches in `spec.rules[*].matches` are ORed; path, header, query
+  parameter, and method conditions within one match are ANDed.
+- Header matches (`spec.rules[*].matches[*].headers`) support `Exact` and
+  `RegularExpression`. Header names are matched case-insensitively and values
+  case-sensitively.
+- Query parameter matches (`spec.rules[*].matches[*].queryParams`) support
+  `Exact` and `RegularExpression`. When a query parameter is repeated, its first
+  value is matched.
+- Method matches (`spec.rules[*].matches[*].method`) are exact HTTP method
+  matches.
+- `PathPrefix` matches on path elements: `/api` matches `/api` and `/api/...`,
+  but not `/apix`. Exact path matches require the full path to match.
+- Match precedence is: exact path, longest matching prefix path,
+  `RegularExpression` path, method match, gRPC service/method specificity
+  (GRPCRoute), number of header matches, then number of query parameter matches.
+  Ties keep the existing first-route order. The relative precedence of
+  `RegularExpression` path matches is implementation-specific in Gateway API;
+  this controller ranks all `RegularExpression` paths below `PathPrefix` with
+  equal path precedence.
 
 ### Session persistence
 
@@ -181,7 +199,7 @@ When a reference cannot be resolved:
 - `reason: RefNotPermitted`
 
 The `RefNotPermitted` reason indicates a cross-namespace backendRef is not
-permitted by a `ReferenceGrant`.
+permitted by a [ReferenceGrant](ReferenceGrant.md).
 
 #### DNS records applied
 

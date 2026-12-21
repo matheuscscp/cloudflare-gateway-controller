@@ -50,8 +50,24 @@ The following fields are not supported and must not be set:
 - `spec.parentRefs[*].port`
 - `spec.rules[*].filters`
 - `spec.rules[*].backendRefs[*].filters`
-- `spec.rules[*].matches[*].method`
-- `spec.rules[*].matches[*].headers`
+
+### Match rules
+
+- Method matches support `Exact` and `RegularExpression`, with service and/or
+  method specified.
+- Regular expressions use Go's RE2 syntax and are matched against the entire
+  service and/or method value (case-sensitive), not as a substring search.
+  Invalid patterns cause the route to be rejected with
+  `Accepted=False/UnsupportedValue`.
+- Header matches (`spec.rules[*].matches[*].headers`) support `Exact` and
+  `RegularExpression`; header names are matched case-insensitively and values
+  case-sensitively.
+- All matches in `spec.rules[*].matches` are ORed; method and header conditions
+  within one match are ANDed.
+- If no matches are specified, every gRPC request matches the rule.
+- Match precedence for gRPC routes prioritizes service specificity, then
+  method specificity, then number of header matches. Ties keep the existing
+  first-route order.
 
 ### Backend references
 
@@ -61,7 +77,7 @@ The following fields are not supported and must not be set:
 - Multiple `backendRefs` in a single rule are supported. The embedded reverse
   proxy distributes requests across backends according to their `weight` fields
   (traffic splitting).
-- Cross-namespace `backendRefs` must be allowed by a `ReferenceGrant`.
+- Cross-namespace `backendRefs` must be allowed by a [ReferenceGrant](ReferenceGrant.md).
   Without one, the GRPCRoute is accepted but the condition
   `ResolvedRefs=False/RefNotPermitted` is set.
 - A [BackendTLSPolicy](BackendTLSPolicy.md) targeting a backend Service
@@ -138,7 +154,7 @@ When a reference cannot be resolved:
 - `reason: RefNotPermitted`
 
 The `RefNotPermitted` reason indicates a cross-namespace backendRef is not
-permitted by a `ReferenceGrant`.
+permitted by a [ReferenceGrant](ReferenceGrant.md).
 
 #### DNS records applied
 

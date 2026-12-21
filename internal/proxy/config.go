@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/url"
+	"regexp"
+	"strings"
 	"time"
 
 	cryptov1 "github.com/fluxcd/pkg/apis/crypto/v1"
@@ -20,6 +22,21 @@ const (
 
 	// BackendTLSSANTypeURI is a URI subjectAltName for standard TLS.
 	BackendTLSSANTypeURI = "URI"
+
+	// PathMatchTypePrefix matches path elements by prefix.
+	PathMatchTypePrefix = "PathPrefix"
+
+	// PathMatchTypeExact matches the entire path exactly.
+	PathMatchTypeExact = "Exact"
+
+	// PathMatchTypeRegularExpression matches the path with a regular expression.
+	PathMatchTypeRegularExpression = "RegularExpression"
+
+	// MatchTypeExact matches a value exactly.
+	MatchTypeExact = "Exact"
+
+	// MatchTypeRegularExpression matches a value with a regular expression.
+	MatchTypeRegularExpression = "RegularExpression"
 )
 
 // Config is the top-level proxy configuration, serialized as YAML
@@ -30,11 +47,112 @@ type Config struct {
 	routesByHost map[string][]*Route // hostname -> routes index, populated by Config.Parse
 }
 
+func compileFullRegex(pattern string) (*regexp.Regexp, error) {
+	if pattern == "" {
+		return nil, fmt.Errorf("regular expression must not be empty")
+	}
+	re, err := regexp.Compile(`^(?:` + pattern + `)$`)
+	if err != nil {
+		return nil, fmt.Errorf("invalid regular expression %q: %w", pattern, err)
+	}
+	return re, nil
+}
+
+func validateRouteMatch(route *Route, index int) error {
+	route.pathRegexp = nil
+	switch route.PathType {
+	case "", PathMatchTypePrefix, PathMatchTypeExact:
+	case PathMatchTypeRegularExpression:
+		re, err := compileFullRegex(route.PathPrefix)
+		if err != nil {
+			return fmt.Errorf("route %d (%s): path: %w", index, route.Hostname, err)
+		}
+		route.pathRegexp = re
+	default:
+		return fmt.Errorf("route %d (%s): unsupported path type %q", index, route.Hostname, route.PathType)
+	}
+	if route.PathType != PathMatchTypeRegularExpression && route.PathPrefix != "" && !strings.HasPrefix(route.PathPrefix, "/") {
+		return fmt.Errorf("route %d (%s): path must start with '/'", index, route.Hostname)
+	}
+	for j := range route.Headers {
+		header := &route.Headers[j]
+		header.regexp = nil
+		if header.Name == "" || header.Value == "" {
+			return fmt.Errorf("route %d (%s): header[%d] name and value are required", index, route.Hostname, j)
+		}
+		switch header.Type {
+		case "", MatchTypeExact:
+		case MatchTypeRegularExpression:
+			re, err := compileFullRegex(header.Value)
+			if err != nil {
+				return fmt.Errorf("route %d (%s): header[%d]: %w", index, route.Hostname, j, err)
+			}
+			header.regexp = re
+		default:
+			return fmt.Errorf("route %d (%s): header[%d]: unsupported match type %q", index, route.Hostname, j, header.Type)
+		}
+	}
+	for j := range route.QueryParams {
+		query := &route.QueryParams[j]
+		query.regexp = nil
+		if query.Name == "" || query.Value == "" {
+			return fmt.Errorf("route %d (%s): queryParam[%d] name and value are required", index, route.Hostname, j)
+		}
+		switch query.Type {
+		case "", MatchTypeExact:
+		case MatchTypeRegularExpression:
+			re, err := compileFullRegex(query.Value)
+			if err != nil {
+				return fmt.Errorf("route %d (%s): queryParam[%d]: %w", index, route.Hostname, j, err)
+			}
+			query.regexp = re
+		default:
+			return fmt.Errorf("route %d (%s): queryParam[%d]: unsupported match type %q", index, route.Hostname, j, query.Type)
+		}
+	}
+	if route.GRPCMethod != nil {
+		method := route.GRPCMethod
+		method.serviceRegexp = nil
+		method.methodRegexp = nil
+		if route.Protocol != ProtocolGRPC {
+			return fmt.Errorf("route %d (%s): gRPC method match requires gRPC protocol", index, route.Hostname)
+		}
+		if method.Service == "" && method.Method == "" {
+			return fmt.Errorf("route %d (%s): gRPC method match requires service or method", index, route.Hostname)
+		}
+		switch method.Type {
+		case "", MatchTypeExact:
+		case MatchTypeRegularExpression:
+			if method.Service != "" {
+				re, err := compileFullRegex(method.Service)
+				if err != nil {
+					return fmt.Errorf("route %d (%s): gRPC method service: %w", index, route.Hostname, err)
+				}
+				method.serviceRegexp = re
+			}
+			if method.Method != "" {
+				re, err := compileFullRegex(method.Method)
+				if err != nil {
+					return fmt.Errorf("route %d (%s): gRPC method name: %w", index, route.Hostname, err)
+				}
+				method.methodRegexp = re
+			}
+		default:
+			return fmt.Errorf("route %d (%s): gRPC method unsupported match type %q", index, route.Hostname, method.Type)
+		}
+	}
+	return nil
+}
+
 // Parse validates and parses every backend's Service URL, computes backend IDs,
 // and parses session persistence timeouts. It must be called before the Config
 // is used by the Proxy. Returns an error if any URL is invalid.
 func (c *Config) Parse() error {
 	for i := range c.Routes {
+		route := &c.Routes[i]
+		if err := validateRouteMatch(route, i); err != nil {
+			return err
+		}
 		var totalWeight int32
 		for j := range c.Routes[i].Backends {
 			b := &c.Routes[i].Backends[j]
@@ -176,16 +294,49 @@ type Backend struct {
 	id         string   // hex(sha256(Service))[:16], populated by Config.Parse
 }
 
-// Route maps a hostname + optional path prefix to one or more weighted backend
-// service URLs.
+// HeaderMatch matches an HTTP request header value.
+type HeaderMatch struct {
+	Type  string `json:"type,omitempty"` // "Exact" (default) or "RegularExpression"
+	Name  string `json:"name"`
+	Value string `json:"value"`
+
+	regexp *regexp.Regexp
+}
+
+// QueryParamMatch matches an HTTP query parameter value.
+type QueryParamMatch struct {
+	Type  string `json:"type,omitempty"` // "Exact" (default) or "RegularExpression"
+	Name  string `json:"name"`
+	Value string `json:"value"`
+
+	regexp *regexp.Regexp
+}
+
+// GRPCMethodMatch matches a gRPC request service and/or method.
+type GRPCMethodMatch struct {
+	Type    string `json:"type,omitempty"` // "Exact" (default) or "RegularExpression"
+	Service string `json:"service,omitempty"`
+	Method  string `json:"method,omitempty"`
+
+	serviceRegexp *regexp.Regexp
+	methodRegexp  *regexp.Regexp
+}
+
+// Route maps a request match to one or more weighted backend service URLs.
 type Route struct {
 	Hostname           string              `json:"hostname"`             // e.g. "app.example.com"
-	PathPrefix         string              `json:"pathPrefix,omitempty"` // e.g. "/api" (match only, forwarded as-is)
+	PathPrefix         string              `json:"pathPrefix,omitempty"` // literal path or regex value; empty defaults to "/"
+	PathType           string              `json:"pathType,omitempty"`   // "PathPrefix" (default), "Exact", or "RegularExpression"
+	Headers            []HeaderMatch       `json:"headers,omitempty"`    // exact header matches, ANDed
+	QueryParams        []QueryParamMatch   `json:"queryParams,omitempty"`
+	Method             string              `json:"method,omitempty"`     // exact HTTP method
+	GRPCMethod         *GRPCMethodMatch    `json:"grpcMethod,omitempty"` // exact gRPC service/method
 	Protocol           string              `json:"protocol,omitempty"`   // "" for HTTP, "grpc" for gRPC
 	Owner              string              `json:"owner,omitempty"`      // "namespace/name" of the owning route
 	OwnerKind          string              `json:"ownerKind,omitempty"`  // "HTTPRoute" or "GRPCRoute"
 	Backends           []Backend           `json:"backends"`
 	SessionPersistence *SessionPersistence `json:"sessionPersistence,omitempty"`
 
+	pathRegexp  *regexp.Regexp
 	totalWeight int32 // sum of backend weights, populated by Config.Parse
 }

@@ -200,7 +200,7 @@ When falling back to the GatewayClass `parametersRef`:
   `Accepted=False/InvalidParameters`.
 - The `parametersRef` must reference a `core/v1` Secret with a namespace.
   Rejected with `Accepted=False/InvalidParameters`.
-- Cross-namespace Secret references must be allowed by a `ReferenceGrant`.
+- Cross-namespace Secret references must be allowed by a [ReferenceGrant](ReferenceGrant.md).
   Rejected with `Accepted=False/InvalidParameters`.
 
 ## Gateway Status

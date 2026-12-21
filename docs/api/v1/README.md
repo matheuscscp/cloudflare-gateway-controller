@@ -6,9 +6,8 @@ cloudflare-gateway-controller.
 ## Gateway API resources
 
 These are standard [Gateway API](https://gateway-api.sigs.k8s.io/) resources.
-The documentation here covers only the behavior specific to this controller,
-annotations, and conditions. ReferenceGrant has nothing special in this
-controller, works as usual.
+The documentation here covers the behavior specific to this controller,
+annotations, conditions, and the references it checks.
 
 - [GatewayClass](GatewayClass.md) — Cluster-scoped resource that identifies
   this controller and optionally references a default credentials Secret.
@@ -23,6 +22,8 @@ controller, works as usual.
   management, and backend TLS (standard TLS or SPIFFE mTLS) via BackendTLSPolicy.
 - [BackendTLSPolicy](BackendTLSPolicy.md) — Configures standard TLS or SPIFFE
   mTLS with an explicit expected backend identity for a backend Service.
+- [ReferenceGrant](ReferenceGrant.md) — Authorizes cross-namespace backend
+  Service references from routes and Gateway default credentials references.
 
 ## Custom resources
 

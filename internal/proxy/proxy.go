@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -167,7 +168,7 @@ func (p *Proxy) resolveBackend(r *http.Request) (*Route, *Backend, bool, int64, 
 		return nil, nil, false, 0, errConfigNotLoaded
 	}
 
-	route := matchRoute(cfg, r.Host, r.URL.Path, isGRPC(r))
+	route := matchRoute(cfg, r, isGRPC(r))
 	if route == nil {
 		return nil, nil, false, 0, errNoRoute
 	}
@@ -622,34 +623,202 @@ func pickBackend(route *Route) *Backend {
 	return nil // unreachable
 }
 
-// matchRoute finds the best matching route: exact hostname match via the
-// precomputed index, protocol match, then longest PathPrefix. gRPC requests
-// only match routes with Protocol "grpc"; non-gRPC requests only match routes
-// without a protocol set. Returns nil if no route matches.
-func matchRoute(cfg *Config, host, path string, grpc bool) *Route {
+// matchRoute finds the best matching route for the request: exact hostname
+// match via the precomputed index, protocol match, and then match precedence
+// (exact path, longest prefix path, method, header/query/gRPC method
+// specificity). Returns nil if no route matches.
+func matchRoute(cfg *Config, r *http.Request, grpc bool) *Route {
+	host := r.Host
 	// Strip port from host if present.
 	if i := strings.LastIndex(host, ":"); i != -1 {
 		host = host[:i]
 	}
 
+	path := r.URL.Path
+	query := r.URL.Query()
 	routes := cfg.routesByHost[host]
 	var best *Route
-	bestLen := -1
-	for _, r := range routes {
-		if grpc != (r.Protocol == ProtocolGRPC) {
+	var bestScore routeMatchScore
+	for _, route := range routes {
+		if grpc != (route.Protocol == ProtocolGRPC) {
 			continue
 		}
-		prefix := r.PathPrefix
-		if prefix == "" {
-			prefix = "/"
-		}
-		if !strings.HasPrefix(path, prefix) {
+		if route.Method != "" && route.Method != r.Method {
 			continue
 		}
-		if len(prefix) > bestLen {
-			best = r
-			bestLen = len(prefix)
+		if !routeMatchesPath(route, path) ||
+			!routeMatchesHeaders(route, r.Header) ||
+			!routeMatchesQueryParams(route, query) ||
+			!routeMatchesGRPCMethod(route, path) {
+			continue
+		}
+		score := scoreRouteMatch(route)
+		if best == nil || score.betterThan(bestScore) {
+			best = route
+			bestScore = score
 		}
 	}
 	return best
+}
+
+// routeMatchesPath matches the request path according to the route's path type.
+func routeMatchesPath(route *Route, path string) bool {
+	value := route.PathPrefix
+	if value == "" {
+		value = "/"
+	}
+	switch route.PathType {
+	case PathMatchTypeExact:
+		return path == value
+	case PathMatchTypeRegularExpression:
+		return route.pathRegexp != nil && route.pathRegexp.MatchString(path)
+	}
+	if value == "/" {
+		return strings.HasPrefix(path, "/")
+	}
+	prefix := strings.TrimRight(value, "/")
+	if prefix == "" {
+		return strings.HasPrefix(path, "/")
+	}
+	return path == prefix || strings.HasPrefix(path, prefix+"/")
+}
+
+// routeMatchesHeaders checks all header matches, case-insensitively on header
+// names and case-sensitively on values (exact or regular expression).
+func routeMatchesHeaders(route *Route, headers http.Header) bool {
+	for i := range route.Headers {
+		match := &route.Headers[i]
+		matched := false
+		for name, values := range headers {
+			if !strings.EqualFold(name, match.Name) {
+				continue
+			}
+			for _, value := range values {
+				if match.Type == MatchTypeRegularExpression {
+					if match.regexp != nil && match.regexp.MatchString(value) {
+						matched = true
+						break
+					}
+				} else if value == match.Value {
+					matched = true
+					break
+				}
+			}
+			if matched {
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+	}
+	return true
+}
+
+// routeMatchesQueryParams checks all query parameter matches. When a query
+// parameter is repeated, the first value is considered.
+func routeMatchesQueryParams(route *Route, query url.Values) bool {
+	for i := range route.QueryParams {
+		match := &route.QueryParams[i]
+		values, ok := query[match.Name]
+		if !ok || len(values) == 0 {
+			return false
+		}
+		if match.Type == MatchTypeRegularExpression {
+			if match.regexp == nil || !match.regexp.MatchString(values[0]) {
+				return false
+			}
+		} else if values[0] != match.Value {
+			return false
+		}
+	}
+	return true
+}
+
+// routeMatchesGRPCMethod checks a gRPC service and/or method match against the
+// request path (/<service>/<method>).
+func routeMatchesGRPCMethod(route *Route, path string) bool {
+	if route.GRPCMethod == nil {
+		return true
+	}
+	trimmed := strings.TrimPrefix(path, "/")
+	service, method, ok := strings.Cut(trimmed, "/")
+	if !ok || service == "" || method == "" || strings.Contains(method, "/") {
+		return false
+	}
+	match := route.GRPCMethod
+	if match.Type == MatchTypeRegularExpression {
+		if match.Service != "" && (match.serviceRegexp == nil || !match.serviceRegexp.MatchString(service)) {
+			return false
+		}
+		if match.Method != "" && (match.methodRegexp == nil || !match.methodRegexp.MatchString(method)) {
+			return false
+		}
+		return true
+	}
+	if match.Service != "" && match.Service != service {
+		return false
+	}
+	if match.Method != "" && match.Method != method {
+		return false
+	}
+	return true
+}
+
+type routeMatchScore struct {
+	pathRank       int
+	pathLen        int
+	method         bool
+	headerCount    int
+	queryCount     int
+	grpcServiceLen int
+	grpcMethodLen  int
+}
+
+func scoreRouteMatch(route *Route) routeMatchScore {
+	pathRank := 2 // PathPrefix
+	switch route.PathType {
+	case PathMatchTypeExact:
+		pathRank = 3
+	case PathMatchTypeRegularExpression:
+		pathRank = 1
+	}
+	pathLen := len(route.PathPrefix)
+	if route.PathType == PathMatchTypeRegularExpression {
+		pathLen = 0 // all regular expression paths share the same path precedence
+	}
+	score := routeMatchScore{
+		pathRank:    pathRank,
+		pathLen:     pathLen,
+		method:      route.Method != "",
+		headerCount: len(route.Headers),
+		queryCount:  len(route.QueryParams),
+	}
+	if score.pathLen == 0 {
+		score.pathLen = 1
+	}
+	if route.GRPCMethod != nil {
+		score.grpcServiceLen = len(route.GRPCMethod.Service)
+		score.grpcMethodLen = len(route.GRPCMethod.Method)
+	}
+	return score
+}
+
+func (s routeMatchScore) betterThan(other routeMatchScore) bool {
+	switch {
+	case s.pathRank != other.pathRank:
+		return s.pathRank > other.pathRank
+	case s.pathLen != other.pathLen:
+		return s.pathLen > other.pathLen
+	case s.method != other.method:
+		return s.method
+	case s.grpcServiceLen != other.grpcServiceLen:
+		return s.grpcServiceLen > other.grpcServiceLen
+	case s.grpcMethodLen != other.grpcMethodLen:
+		return s.grpcMethodLen > other.grpcMethodLen
+	case s.headerCount != other.headerCount:
+		return s.headerCount > other.headerCount
+	default:
+		return s.queryCount > other.queryCount
+	}
 }
