@@ -98,6 +98,9 @@ func TestProxy_VirtualServiceKubernetesOIDCDiscovery(t *testing.T) {
 			rec := httptest.NewRecorder()
 			p.ServeHTTP(rec, req)
 			g.Expect(rec.Code).To(Equal(tt.status))
+			if tt.status == http.StatusOK {
+				g.Expect(rec.Header().Get("Cache-Control")).To(Equal("no-store"))
+			}
 			if tt.body != "" {
 				g.Expect(rec.Body.String()).To(Equal(tt.body))
 				g.Expect(rec.Header().Get("Content-Type")).To(Equal(tt.contentType))

@@ -72,7 +72,9 @@ spec:
 The controller synthesizes exact matches for
 `/.well-known/openid-configuration` and `/openid/v1/jwks`. The tunnel pod
 fetches these paths from the API server using its in-cluster client, cluster
-CA, and ServiceAccount token. The route may have no rules, or at most one rule
+CA, and ServiceAccount token. Responses are sent with `Cache-Control: no-store`
+so stale OIDC discovery or JWKS documents cannot be served from edge caches
+after key rotation. The route may have no rules, or at most one rule
 with empty `backendRefs` and empty/default (`PathPrefix /`) `matches`.
 
 The Kubernetes API server must be configured to publish the route's public
