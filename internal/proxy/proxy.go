@@ -285,6 +285,7 @@ func (p *Proxy) serveVirtualService(w http.ResponseWriter, r *http.Request, rout
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	res := p.kubeClient.Discovery().RESTClient().Get().
 		AbsPath(r.URL.Path).
 		Do(r.Context())
